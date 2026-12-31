@@ -147,9 +147,9 @@ func _build_online() -> void:
 	var who := UI.hbox(8)
 	var wl := UI.vbox(0)
 	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wl.add_child(UI.label(Firebase.display_name, 15, UI.TEXT, true))
+	wl.add_child(UI.fit(UI.label(Firebase.display_name, 15, UI.TEXT, true)))
 	var mail := UI.caption(Firebase.email, UI.DIM, 10)
-	mail.clip_text = true
+	UI.fit(mail)
 	wl.add_child(mail)
 	who.add_child(wl)
 	if Game.net_log() != "":

@@ -281,7 +281,7 @@ func _team_tile(t: Dictionary) -> Control:
 	n.custom_minimum_size.x = 90
 	v.add_child(n)
 	var sub: String = "YOUR TEAM" if mine else (owner.to_upper() if taken else t["city"].to_upper())
-	v.add_child(UI.caption(sub, UI.GOLD if mine else UI.MUTED, 10))
+	v.add_child(UI.fit(UI.caption(sub, UI.GOLD if mine else UI.MUTED, 10)))
 	h.add_child(v)
 	UI.ignore_mouse(h)
 	b.add_child(h)

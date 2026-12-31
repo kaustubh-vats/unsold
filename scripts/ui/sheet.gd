@@ -51,7 +51,7 @@ func _build(host: Control) -> void:
 	head.add_child(back_btn)
 	title_label = UI.display("", 26, UI.TEXT)
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_label.clip_text = true
+	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(title_label)
 	head.add_child(UI.button("✕", close, "icon"))
 	v.add_child(head)

@@ -183,7 +183,7 @@ func _card(id: String, t: Dictionary) -> Control:
 	h.add_child(UI.crest(other, 32))
 	var title := UI.label(DB.team(other)["name"] if _mine(t) else "%s  ↔  %s" % [DB.team_short(t["from"]), DB.team_short(t["to"])], 15, UI.TEXT, true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	h.add_child(title)
 	var chip: Array = {"pending": ["WAITING", UI.GOLD], "accepted": ["DONE", UI.GREEN], "rejected": ["REJECTED", UI.RED],
 		"cancelled": ["CANCELLED", UI.MUTED]}[st]
@@ -343,7 +343,7 @@ func _pick_list(body: VBoxContainer, sh: Sheet, title: String, tid: String, pick
 		var v := UI.vbox(-2)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var n := UI.label(p["name"] + ("  ✈" if p["overseas"] else ""), 14, UI.TEXT, true)
-		n.clip_text = true
+		n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		v.add_child(n)
 		v.add_child(UI.caption("%s  •  bought %s  •  worth ~%s" % [p["role"], DB.fmt_price(int(squad[pid])), DB.fmt_price(AI.deal(p, 1)["fair"])], UI.MUTED, 9))
 		h.add_child(v)

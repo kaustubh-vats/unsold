@@ -278,7 +278,7 @@ func _ratings() -> Control:
 		h.add_child(UI.crest(r["team"], 34))
 		var n := UI.label(DB.team(r["team"])["name"], 14, UI.TEXT, true)
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		n.clip_text = true
+		n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		h.add_child(n)
 		h.add_child(UI.display("%.1f" % r["total"], 28, UI.GOLD))
 		h.add_child(UI.chip(r["grade"], Color(UI.GOLD, 0.2), UI.GOLD, 13))

@@ -65,11 +65,11 @@ static func player_row(pid: String, price: int, tid := "", opts := {}) -> Contro
 	var nv := UI.vbox(-2)
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var n := UI.label(("★ " if opts.get("star", false) else "") + p["name"] + ("  ✈" if p["overseas"] else ""), 14, UI.GOLD if opts.get("star", false) else UI.TEXT, true)
-	n.clip_text = true
+	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nv.add_child(n)
-	var sub: String = opts.get("line", "%s  •  BAT %d  •  BOWL %d" % [DB.role_label(p["role"]), p["bat"], p["bowl"]])
+	var sub: String = opts.get("line", "%s • BAT %d • BOWL %d" % [DB.role_label(p["role"]), p["bat"], p["bowl"]])
 	var sl := UI.caption(sub, UI.DIM, 9)
-	sl.clip_text = true
+	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nv.add_child(sl)
 	h.add_child(nv)
 	h.add_child(UI.display(str(p["ovr"]), 22, UI.GOLD if in_xi else UI.MUTED))
@@ -226,13 +226,13 @@ static func stat_line(st: Dictionary) -> String:
 	var parts := []
 	if int(st["inn"]) > 0:
 		var outs := int(st["inn"]) - int(st["no"])
-		var avg := "%.1f" % (float(st["r"]) / outs) if outs > 0 else "-"
+		var avg := "%.0f" % (float(st["r"]) / outs) if outs > 0 else "-"
 		parts.append("%d runs (avg %s, SR %.0f)" % [st["r"], avg, 100.0 * st["r"] / maxf(1.0, st["b"])])
 	if int(st["bb"]) > 0:
 		parts.append("%d wkts (econ %.1f)" % [st["wk"], float(st["rc"]) / (float(st["bb"]) / 6.0)])
 	if parts.is_empty():
 		return "%d match%s" % [st["m"], "" if int(st["m"]) == 1 else "es"]
-	return "  •  ".join(parts)
+	return " • ".join(parts)
 
 
 ## All franchises as tappable cards. sort: "purse" (richest first) or "rating".
@@ -262,11 +262,11 @@ static func teams_list(body: VBoxContainer, on_open: Callable, sort := "purse") 
 		var nv := UI.vbox(-2)
 		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var nl := UI.label(DB.team(tid)["name"], 15, UI.TEXT, true)
-		nl.clip_text = true
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nv.add_child(nl)
 		var who := "YOU" if is_me else ("AI" if t.get("ai", false) else s.team_owner_name(tid))
 		var cnt := Rules.squad_count(t)
-		nv.add_child(UI.caption("%s  •  %d player%s  •  %d/%d overseas" % [who, cnt, "" if cnt == 1 else "s", Rules.overseas_count(t), Rules.max_overseas(t)], UI.MUTED, 9))
+		nv.add_child(UI.fit(UI.caption("%s  •  %d player%s  •  %d/%d overseas" % [who, cnt, "" if cnt == 1 else "s", Rules.overseas_count(t), Rules.max_overseas(t)], UI.MUTED, 9)))
 		h.add_child(nv)
 		var pv := UI.vbox(-4)
 		if sort == "rating":
@@ -308,12 +308,12 @@ static func match_card(m: Dictionary, my: String, on_open: Callable) -> Control:
 	v.add_child(_score_line(m["first"], m["s1"], m["winner"] == m["first"]))
 	v.add_child(_score_line(m["second"], m["s2"], m["winner"] == m["second"]))
 	var res := UI.label("%s won %s" % [DB.team_short(m["winner"]), m["margin"]], 12, UI.GOLD, true)
-	res.clip_text = true
+	res.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(res)
 	var foot := UI.hbox(6)
 	var pom := UI.caption("★ " + DB.player(m["pom"]).get("name", "-"), UI.MUTED, 9)
 	pom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pom.clip_text = true
+	pom.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	foot.add_child(pom)
 	foot.add_child(UI.caption("SCORECARD ›", UI.GOLD, 9))
 	v.add_child(foot)
@@ -325,7 +325,7 @@ static func _score_line(tid: String, score: String, won: bool) -> Control:
 	h.add_child(UI.crest(tid, 28))
 	var n := UI.label(DB.team(tid).get("name", tid), 14, UI.TEXT if won else UI.MUTED, won)
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	n.clip_text = true
+	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	h.add_child(n)
 	h.add_child(UI.display(score, 22, UI.GOLD if won else UI.MUTED))
 	return h
@@ -427,10 +427,10 @@ static func innings_card(body: VBoxContainer, bat_t: String, bowl_t: String, inn
 		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var big: bool = int(c["r"]) >= 50
 		var nm := UI.label(DB.player(c["id"]).get("name", "?") + ("" if c["out"] else " *"), 13, UI.GOLD if big else UI.TEXT, true)
-		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nv.add_child(nm)
 		var how := UI.caption(Sim.how_str(c), UI.GREEN if not c["out"] else UI.DIM, 9)
-		how.clip_text = true
+		how.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nv.add_child(how)
 		row.add_child(nv)
 		var sr: float = 100.0 * c["r"] / maxf(1.0, c["b"])
@@ -477,7 +477,7 @@ static func innings_card(body: VBoxContainer, bat_t: String, bowl_t: String, inn
 		nv2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var good: bool = int(b["w"]) >= 3
 		var nm2 := UI.label(DB.player(b["id"]).get("name", "?"), 13, UI.GOLD if good else UI.TEXT, true)
-		nm2.clip_text = true
+		nm2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nv2.add_child(nm2)
 		var extra_bits := []
 		if int(b["wd"]) > 0:
@@ -517,10 +517,10 @@ static func season_leaders(body: VBoxContainer, stats: Dictionary, on_match: Cal
 			var nv := UI.vbox(-2)
 			nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var nl := UI.label(DB.player(pid).get("name", "?"), 14, UI.TEXT, true)
-			nl.clip_text = true
+			nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			nv.add_child(nl)
 			var sl := UI.caption(sub.call(s), UI.DIM, 9)
-			sl.clip_text = true
+			sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			nv.add_child(sl)
 			h.add_child(nv)
 			h.add_child(UI.display(value.call(s), 26, color if i == 0 else UI.TEXT))
@@ -560,7 +560,7 @@ static func _feat_row(tid: String, name: String, sub: String, value: String, cb:
 	var nv := UI.vbox(-2)
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var nl := UI.label(name, 14, UI.TEXT, true)
-	nl.clip_text = true
+	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nv.add_child(nl)
 	nv.add_child(UI.caption(sub, UI.DIM, 9))
 	h.add_child(nv)
@@ -622,12 +622,12 @@ static func _wish_row(pid: String, on_toggle: Callable, tag := [], line := "") -
 	var nv := UI.vbox(-2)
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var n := UI.label(p["name"] + ("  ✈" if p["overseas"] else ""), 14, UI.TEXT, true)
-	n.clip_text = true
+	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nv.add_child(n)
 	if line == "":
-		line = "%s  •  BAT %d  •  BOWL %d  •  BASE %s" % [DB.role_label(p["role"]), p["bat"], p["bowl"], DB.fmt_price(int(p["base"]))]
+		line = "%s • BAT %d • BOWL %d • BASE %s" % [DB.role_label(p["role"]), p["bat"], p["bowl"], DB.fmt_price(int(p["base"]))]
 	var sl := UI.caption(line, UI.DIM, 9)
-	sl.clip_text = true
+	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nv.add_child(sl)
 	h.add_child(nv)
 	h.add_child(UI.display(str(p["ovr"]), 22, UI.MUTED))

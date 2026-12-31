@@ -17,7 +17,7 @@ func _ready() -> void:
 	head.add_child(UI.crest(tid, 58))
 	var hv := UI.vbox(0)
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hv.add_child(UI.caption("Auction complete  •  " + DB.team(tid).get("name", ""), UI.GOLD))
+	hv.add_child(UI.fit(UI.caption(DB.team(tid).get("name", ""), UI.GOLD)))
 	hv.add_child(UI.display("Pick your playing XI", 36))
 	head.add_child(hv)
 	head.add_child(UI.theme_button())
@@ -127,7 +127,7 @@ func _row(pid: String, price: int) -> Control:
 	var nv := UI.vbox(-2)
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var n := UI.label(p["name"] + ("  ✈" if p["overseas"] else ""), 15, UI.TEXT, true)
-	n.clip_text = true
+	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nv.add_child(n)
 	nv.add_child(UI.caption("%s  •  BAT %d  •  BOWL %d" % [p["role"], p["bat"], p["bowl"]], UI.MUTED, 10))
 	h.add_child(nv)

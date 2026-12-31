@@ -60,7 +60,7 @@ var _banner_key := ""
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 5)
 	_build_header()
 	_build_my_team()
 	_build_card()
@@ -93,7 +93,7 @@ func _build_header() -> void:
 		# Room code on screen so anyone who drops out can rejoin; tap to copy.
 		var lr := UI.hbox(8)
 		lot_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lot_label.clip_text = true
+		lot_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lr.add_child(lot_label)
 		var code: String = Game.store.room_code
 		var cb := UI.button("ROOM " + code, func():
@@ -132,7 +132,7 @@ func _build_my_team() -> void:
 	var top := UI.hbox(6)
 	var nm := UI.caption(DB.team(my).get("name", "Your team"), UI.MUTED, 10)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(nm)
 	top.add_child(UI.caption("Squad ›", UI.GOLD, 10))
 	v.add_child(top)
@@ -448,7 +448,7 @@ func _refresh() -> void:
 		bid_team_box.add_child(UI.crest(bidder, 28))
 		var who := s.team_owner_name(bidder)
 		var nm := UI.label(DB.team(bidder)["name"], 14, UI.TEXT, true)
-		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bid_team_box.add_child(nm)
 		if who != "":
@@ -752,8 +752,8 @@ func _refresh_strip(leader: String) -> void:
 		c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(c)
 		v.add_child(UI.center(UI.display(DB.fmt_price(int(t.get("purse", 0))).replace("₹", ""), 18, UI.GOLD if is_leader else UI.TEXT)))
-		var who := "YOU" if is_me else ("AI" if t.get("ai", false) else s.team_owner_name(tid).to_upper().left(6))
-		v.add_child(UI.center(UI.caption("%d • %s" % [Rules.squad_count(t), who], UI.GREEN if is_me else UI.DIM, 9)))
+		var who := "YOU" if is_me else ("AI" if t.get("ai", false) else s.team_owner_name(tid).to_upper().left(8))
+		v.add_child(UI.center(UI.fit(UI.caption("%d • %s" % [Rules.squad_count(t), who], UI.GREEN if is_me else UI.DIM, 9))))
 		v.set_anchors_preset(Control.PRESET_FULL_RECT)
 		v.offset_top = 6
 		v.offset_bottom = -6
@@ -827,7 +827,7 @@ func _fill_set(body: VBoxContainer, _sh: Sheet) -> void:
 		for e in groups["next"]:
 			var p := DB.player(e["pid"])
 			body.add_child(Views.player_row(e["pid"], -1, "", {"num": i, "tag": [DB.fmt_price(int(p["base"])), UI.MUTED], "star": Game.is_wished(e["pid"]),
-				"line": "%s  •  BAT %d  •  BOWL %d  •  base price" % [DB.role_label(p["role"]), p["bat"], p["bowl"]]}))
+				"line": "%s • BAT %d • BOWL %d • base price" % [DB.role_label(p["role"]), p["bat"], p["bowl"]]}))
 			i += 1
 	if not groups["sold"].is_empty():
 		body.add_child(Views.section("SOLD", str(groups["sold"].size())))

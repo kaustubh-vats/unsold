@@ -167,8 +167,8 @@ func _player_row(id: String) -> Control:
 	v.add_child(e)
 	var info := "%s  •  %s  •  OVR %d" % [p["country"], p["role"], p["ovr"]]
 	if DB.is_renamed(id):
-		info += "  •  DEFAULT: " + DB.default_player_name(id).to_upper()
-	v.add_child(UI.caption(info, UI.DIM, 10))
+		info += "  •  WAS " + DB.default_player_name(id).to_upper()
+	v.add_child(UI.fit(UI.caption(info, UI.DIM, 10)))
 	h.add_child(v)
 	if DB.is_renamed(id):
 		var r := UI.small_button("Reset", func():

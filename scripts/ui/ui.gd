@@ -266,6 +266,15 @@ static func wrap(l: Label) -> Label:
 	return l
 
 
+## One line that takes the space there is and ends in "…" if it's too long.
+## Use it for anything holding a name: a plain label can't get narrower than its
+## text, so one long name would push the whole screen past the phone's edge.
+static func fit(l: Label) -> Label:
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
 static func center(l: Label) -> Label:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l
