@@ -273,9 +273,9 @@ func _build_actions() -> void:
 	pass_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(pass_btn)
 	# Skip straight to the final bid for this player. Online it's a vote: it
-	# only happens once every connected player has tapped it.
+	# only happens once every connected player has tapped it or passed.
 	ff_btn = UI.button("▶▶", _fast_forward, "ghost", 15)
-	ff_btn.tooltip_text = "Fast-forward to the final bid" if not Game.store.is_online() 		else "Vote to fast-forward: skips once every player taps it"
+	ff_btn.tooltip_text = "Fast-forward to the final bid" if not Game.store.is_online() 		else "Vote to fast-forward: skips once every player taps it or passes"
 	ff_btn.custom_minimum_size = Vector2(70, 62)
 	row.add_child(ff_btn)
 	add_child(row)

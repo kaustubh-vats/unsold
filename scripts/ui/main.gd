@@ -165,6 +165,11 @@ func _process(_dt: float) -> void:
 		if not current in ["home", "roster", "auth"]:
 			show_screen("home")
 		return
+	if s.closed:
+		Game.leave_room()
+		show_screen("home")
+		UI.toast(self, "That room was deleted by its host")
+		return
 	if s.state.is_empty():
 		return
 	var st := s.status()

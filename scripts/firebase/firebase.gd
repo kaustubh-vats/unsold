@@ -145,6 +145,11 @@ func sync_clock() -> void:
 		server_offset_ms = int(o)
 
 
+## True if the server answers right now.
+func reachable() -> bool:
+	return await backend.server_offset() != null
+
+
 func server_now() -> int:
 	return int(Time.get_unix_time_from_system() * 1000.0) + server_offset_ms
 

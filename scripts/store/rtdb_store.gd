@@ -17,6 +17,9 @@ var _last_clock := 0
 var _down_since := 0           # ticks when the link was lost, 0 = fine
 var _next_resync := 0
 var _resyncing := false
+var _names_hash := 0
+var _left := false
+var _gone := 0                 # checks in a row that found no room
 var _missed := 0               # heartbeats in a row that failed
 
 
@@ -51,14 +54,18 @@ func create(player_name: String) -> String:
 		if existing == null:
 			break
 	var now := now_ms()
+	# Listed first, so a room can never exist without its maker seeing it.
+	await Firebase.set_value("my_rooms/%s/%s" % [my_uid, room_code], now)
 	var room := {
 		"meta": {
-			"host": my_uid, "status": "lobby", "seed": randi() % 1000000, "created": now, "online": true,
+			"host": my_uid, "creator": my_uid, "status": "lobby", "seed": randi() % 1000000, "created": now, "online": true,
 			"settings": {"timer": 10, "win_mode": "season", "ai_fill": true, "difficulty": "medium"},
 		},
 		"players": {my_uid: {"name": player_name, "team": "", "joined": now, "seen": now}},
+		"names": DB.room_names().merged({"by": player_name}),
 	}
 	if not await Firebase.set_value(root(), room):
+		await Firebase.set_value("my_rooms/%s/%s" % [my_uid, room_code], null)
 		return "Could not create room (check database rules)."
 	# Show the room immediately; the live stream confirms and keeps it updated.
 	state = room.duplicate(true)
@@ -90,10 +97,20 @@ func join(code: String, player_name: String) -> String:
 	var full = await Firebase.get_value(root())
 	if typeof(full) == TYPE_DICTIONARY:
 		state = full
+		_use_names()
 		_synced = true
 		changed.emit()
 	_start_listening()
 	return ""
+
+
+## Everyone sees the names of the host who made the room, even if another player
+## takes over later. Rooms from older versions have none: then each sees their own.
+func _use_names() -> void:
+	var d = state.get("names", null)
+	if typeof(d) == TYPE_DICTIONARY and not _left and hash(d) != _names_hash:
+		_names_hash = hash(d)
+		DB.use_room_names(d)
 
 
 func _start_listening() -> void:
@@ -106,18 +123,30 @@ func _start_listening() -> void:
 func _on_event(kind: String, path: String, data) -> void:
 	if path == "/" and kind == "put":
 		state = data if typeof(data) == TYPE_DICTIONARY else {}
+		_use_names()
 	elif kind == "put":
 		Auction.put_path(state, path, data)
 	elif kind == "patch" and typeof(data) == TYPE_DICTIONARY:
 		for k in data:
 			Auction.put_path(state, path.trim_suffix("/") + "/" + str(k), data[k])
+	# Only a deleted room has no "meta" (a late heartbeat may leave a scrap of it).
+	if not state.has("meta"):
+		_room_gone()
+		return
 	_synced = true
 	_last_event = Time.get_ticks_msec()
 	changed.emit()
 
 
+## The screen notices "closed", tells the player and goes home.
+func _room_gone() -> void:
+	if not closed and not _left:
+		closed = true
+		Game.log_net("%s was deleted" % room_code)
+
+
 func _process(_dt: float) -> void:
-	if room_code == "" or not _synced:
+	if closed or _left or room_code == "" or not _synced:
 		return
 	var t := Time.get_ticks_msec()
 	# Back from the background (phone locked, tab hidden): what we have is old.
@@ -162,14 +191,26 @@ func _link_down(why: String) -> void:
 func _resync() -> void:
 	_resyncing = true
 	var full = await Firebase.get_value(root())
+	# No room, or no network? If the server answers otherwise, count it as gone;
+	# three in a row to be sure.
+	if typeof(full) == TYPE_DICTIONARY:
+		_gone = 0
+	elif await Firebase.reachable() and await Firebase.get_value(root() + "/meta/host") == null:
+		_gone += 1
+	else:
+		_gone = 0
 	_resyncing = false
 	if not is_inside_tree() or _listen_handle < 0:
+		return
+	if _gone >= 3 or (typeof(full) == TYPE_DICTIONARY and not full.has("meta")):
+		_room_gone()
 		return
 	var t := Time.get_ticks_msec()
 	if typeof(full) != TYPE_DICTIONARY:
 		_next_resync = t + RETRY_MS
 		return
 	state = full
+	_use_names()
 	Firebase.relisten(_listen_handle)
 	Game.log_net("%s link back after %.1f s" % [room_code, (t - _down_since) / 1000.0])
 	_down_since = 0
@@ -234,9 +275,13 @@ func try_take_over_host() -> void:
 
 
 func leave() -> void:
+	_left = true
 	if _listen_handle >= 0:
 		Firebase.unlisten(_listen_handle)
 		_listen_handle = -1
-	if room_code != "" and status() == "lobby":
+	if closed:
+		# Our last heartbeat may have landed after the room was deleted.
+		await get_tree().create_timer(1.0).timeout
+	if room_code != "" and (closed or status() == "lobby"):
 		await Firebase.set_value(root() + "/players/" + my_uid, null)
 	queue_free()

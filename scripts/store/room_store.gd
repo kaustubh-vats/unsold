@@ -12,6 +12,7 @@ var state: Dictionary = {}
 var my_uid := ""
 var room_code := ""
 var auctioneer: Node
+var closed := false   # the room was deleted while we were in it
 
 
 func _ready() -> void:
@@ -150,7 +151,7 @@ func place_bid(tid: String, amount: int) -> String:
 
 ## Skip to the end of the current lot. The AI settles its bidding war in one
 ## jump and the hammer falls straight away. Single player: instant. Online:
-## a vote; it kicks in once every connected human has tapped it (tap again to
+## it kicks in once every connected human has tapped it or passed (tap again to
 ## take your vote back).
 var ff_lot := ""
 

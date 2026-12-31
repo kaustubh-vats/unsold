@@ -50,7 +50,23 @@ static func _after(state: Dictionary, t: Dictionary, tid: String) -> Dictionary:
 	return out
 
 
-## Returns "" if the trade can go through right now, otherwise why not.
+## Fills in this device's own names. Reasons are saved in the room, so they hold
+## only IDs, like "{t:CHE}" or "{p:p000}": names from a player file stay local.
+static func say(why: String) -> String:
+	for tid in DB.teams().map(func(t): return t["id"]):
+		why = why.replace("{t:%s}" % tid, DB.team_short(tid))
+	var i := why.find("{p:")
+	while i >= 0:
+		var end := why.find("}", i)
+		if end < 0:
+			break
+		var pid := why.substr(i + 3, end - i - 3)
+		why = why.substr(0, i) + str(DB.player(pid).get("name", "That player")) + why.substr(end + 1)
+		i = why.find("{p:", i)
+	return why
+
+
+## Returns "" if the trade can go through right now, otherwise why not (see say).
 static func error(state: Dictionary, t: Dictionary) -> String:
 	var teams: Dictionary = state.get("teams", {})
 	var from: String = t.get("from", "")
@@ -67,12 +83,12 @@ static func error(state: Dictionary, t: Dictionary) -> String:
 		var seen := {}
 		for pid in side[1]:
 			if seen.has(pid) or not teams[side[0]].get("squad", {}).has(pid):
-				return "%s is no longer available" % DB.player(pid).get("name", "That player")
+				return "{p:%s} is no longer available" % pid
 			seen[pid] = true
 	for tid in [from, to]:
 		var before: Dictionary = teams[tid]
 		var after := _after(state, t, tid)
-		var short := DB.team_short(tid)
+		var short := "{t:%s}" % tid
 		if int(after["purse"]) < 0:
 			return "%s can't afford it (purse %s)" % [short, DB.fmt_price(int(before.get("purse", 0)))]
 		var n0 := Rules.squad_count(before)

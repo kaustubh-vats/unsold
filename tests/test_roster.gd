@@ -50,3 +50,28 @@ func test_roster_roundtrip() -> void:
 		DB.import_roster(backup)
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(DB.ROSTER_FILE))
+
+
+## An online room shows the host's names, and leaves the player's own alone.
+func test_room_names() -> void:
+	var own := DB.export_roster()
+	DB.reset_roster()
+	ok(DB.room_names()["players"].is_empty() and DB.room_names()["teams"].is_empty(), "nothing to share when nothing is renamed")
+	DB.set_player_name("p001", "Host One")
+	DB.set_player_name("g000", "Host Legend")
+	DB.set_team_names("CHE", "Host Team", "HST")
+	var shared: Dictionary = JSON.parse_string(JSON.stringify(DB.room_names()))
+	DB.reset_roster()
+	DB.set_player_name("p000", "Mine Zero")
+	DB.set_player_name("p001", "Mine One")
+	var before := DB.export_roster()
+	DB.use_room_names(shared)
+	ok(DB.player("p001")["name"] == "Host One" and DB.player("g000")["name"] == "Host Legend" and DB.team_short("CHE") == "HST", "host's names are shown")
+	ok(DB.player("p000")["name"] == DB.default_player_name("p000"), "my rename is hidden where the host has none")
+	ok(DB.export_roster() == before and FileAccess.get_file_as_string(DB.ROSTER_FILE) == before, "my saved names are untouched")
+	DB.use_room_names({"v": 1, "teams": {"CHE": {"primary": "junk", "name": 5}}, "players": {"p001": 7, "zzz": "x"}})
+	ok(DB.player("p001")["name"] == DB.default_player_name("p001"), "junk is ignored")
+	DB.end_room_names()
+	ok(DB.player("p000")["name"] == "Mine Zero" and DB.player("p001")["name"] == "Mine One" and DB.team("CHE")["name"] == DB.default_team("CHE")["name"], "my names come back")
+	DB.reset_roster()
+	DB.import_roster(own)

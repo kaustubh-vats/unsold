@@ -64,6 +64,9 @@ func _render() -> void:
 		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cv.add_child(UI.caption("Room code — share with friends", UI.GOLD))
 		cv.add_child(UI.display(s.room_code, 52, UI.GOLD))
+		var by := str(s.state.get("names", {}).get("by", ""))
+		if by != "":
+			cv.add_child(UI.wrap(UI.label("Everyone sees %s's player and team names" % by, 12, UI.MUTED)))
 		ch.add_child(cv)
 		var copy := UI.button("COPY", func():
 			DisplayServer.clipboard_set(s.room_code)
@@ -115,18 +118,11 @@ func _render() -> void:
 		sv.add_child(_mini_settings(s, st, host))
 	else:
 		sv.add_child(UI.wrap(UI.label("All %d players, 18–25 per squad, ₹120 Cr purse, up to 8 overseas." % Auction.base_ids(s.state).size(), 12, UI.DIM)))
-	var lg := CheckBox.new()
-	lg.text = "Include legends"
-	lg.button_pressed = st.get("legends", false)
-	lg.disabled = not host
-	lg.focus_mode = Control.FOCUS_NONE
-	lg.add_theme_font_size_override("font_size", 15)
-	lg.toggled.connect(func(on):
-		UI._click()
-		s.set_setting("legends", on))
-	sv.add_child(lg)
+	sv.add_child(_check("Include legends", "legends", st.get("legends", false), host))
 	sv.add_child(UI.wrap(UI.label("Adds %d all-time greats, sold in a set of their own after the marquee players." % DB.legend_ids().size()
 		if mode == "full" else "About 1 in 7 players in the draw will be an all-time great.", 12, UI.DIM)))
+	sv.add_child(_check("Include trade window", "trade", st.get("trade", true), host))
+	sv.add_child(UI.wrap(UI.label("After the auction, teams can swap players and money before picking their XI.", 12, UI.DIM)))
 	var diff: String = st.get("difficulty", "medium")
 	sv.add_child(_setting("AI difficulty", UI.segmented(["Easy", "Medium", "Hard"], ["easy", "medium", "hard"],
 		diff, func(v): s.set_setting("difficulty", v), host)))
@@ -224,6 +220,19 @@ func _mini_settings(s: RoomStore, st: Dictionary, host: bool) -> Control:
 	v.add_child(UI.wrap(UI.label("Players are drawn at random (a fair mix of roles and ratings) when the auction starts. "
 		+ "Budget, squad size and overseas slots scale with the pool.", 12, UI.DIM)))
 	return v
+
+
+func _check(text: String, key: String, on: bool, host: bool) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = text
+	c.button_pressed = on
+	c.disabled = not host
+	c.focus_mode = Control.FOCUS_NONE
+	c.add_theme_font_size_override("font_size", 15)
+	c.toggled.connect(func(v):
+		UI._click()
+		Game.store.set_setting(key, v))
+	return c
 
 
 func _setting(title: String, control: Control) -> Control:

@@ -6,10 +6,16 @@
         ".write": "auth != null && auth.uid === $uid"
       }
     },
+    "my_rooms": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() || data.child('meta/host').val() === auth.uid)",
+        ".write": "auth != null && (!data.exists() || data.child('meta/host').val() === auth.uid || (!newData.exists() && data.child('meta/creator').val() === auth.uid))",
         "meta": {
           "host": {
             ".write": "auth != null && data.parent().parent().child('players').child(auth.uid).exists()"

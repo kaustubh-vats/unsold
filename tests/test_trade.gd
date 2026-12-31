@@ -54,6 +54,12 @@ func test_legends_mini_and_xi_rule() -> void:
 			ok(xi.size() == 11, "%s fields %d players" % [tid, xi.size()])
 
 
+func test_trade_window_switched_off() -> void:
+	var st := _auction(31, {"mode": "mini", "mini_n": 50, "trade": false})
+	ok(st["meta"]["status"] == "review", "straight to picking the XI")
+	ok(st["teams"].values().all(func(t): return XI.problems(t["xi"], t["squad"].keys()).is_empty()), "with a legal XI for everyone")
+
+
 func test_legends_full_lots() -> void:
 	var st := {"meta": {"seed": 5, "settings": {"legends": true}}, "players": {"x": {"team": "CHE"}}}
 	Auction.apply_updates(st, Auction.start_updates(st, 0))
@@ -133,6 +139,28 @@ func test_trade_auto_reject() -> void:
 	Auction.apply_updates(st, Trade.step(st, 1000))
 	Auction.apply_updates(st, Trade.step(st, 1000))
 	ok(st["trades"]["y1"]["status"] == "accepted" and st["trades"]["y2"]["status"] == "rejected", "a player can't be traded twice")
+
+
+## Reasons are saved in the online room: names from a player file must not be.
+func test_reasons_hold_no_names() -> void:
+	var had := FileAccess.file_exists(DB.ROSTER_FILE)
+	var bak := FileAccess.get_file_as_string(DB.ROSTER_FILE) if had else ""
+	var st := _room()
+	var mine: String = st["teams"]["CHE"]["squad"].keys()[0]
+	var his: String = st["teams"]["MUM"]["squad"].keys()[0]
+	DB.import_roster(JSON.stringify({"format": DB.ROSTER_FORMAT, "players": {his: "Secret Name"},
+		"teams": {"CHE": {"name": "Secret Team", "short": "SEC"}}}))
+	var t := _offer(st, "a", "n1", "MUM", [], [his], 1025)
+	ok(not t["why"].contains("SEC") and Trade.say(t["why"]).begins_with("SEC can't afford"), "team: saved '%s', shown '%s'" % [t["why"], Trade.say(t["why"])])
+	st["teams"]["MUM"]["squad"].erase(his)
+	t = _offer(st, "a", "n2", "MUM", [mine], [his], 0)
+	ok(not t["why"].contains("Secret") and Trade.say(t["why"]) == "Secret Name is no longer available", "player: saved '%s', shown '%s'" % [t["why"], Trade.say(t["why"])])
+	ok(not JSON.stringify(st).contains("Secret"), "no names anywhere in the room")
+	DB.reset_roster()
+	if had:
+		DB.import_roster(bak)
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(DB.ROSTER_FILE))
 
 
 func test_trade_bots() -> void:

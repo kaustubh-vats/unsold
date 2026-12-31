@@ -141,7 +141,7 @@ func _announce(t: Dictionary, st: String) -> void:
 		"rejected":
 			if t["from"] == my:
 				Sfx.play("outbid")
-				UI.toast(self, "%s: %s" % [other, t["why"]] if t.get("why", "") != "" else "%s said no" % other)
+				UI.toast(self, "%s: %s" % [other, Trade.say(t["why"])] if t.get("why", "") != "" else "%s said no" % other)
 
 
 func _render() -> void:
@@ -199,7 +199,7 @@ func _card(id: String, t: Dictionary) -> Control:
 		v.add_child(_side(DB.team_short(t["to"]) + " GET", give, cash, UI.MUTED))
 		v.add_child(_side(DB.team_short(t["from"]) + " GET", get, -cash, UI.MUTED))
 	if t.get("why", "") != "":
-		v.add_child(UI.wrap(UI.label(t["why"], 13, UI.RED if st == "rejected" else UI.MUTED, true)))
+		v.add_child(UI.wrap(UI.label(Trade.say(t["why"]), 13, UI.RED if st == "rejected" else UI.MUTED, true)))
 	if st == "pending" and incoming:
 		var row := UI.hbox(8)
 		var no := UI.button("REJECT", func(): _answer(id, "reject"), "danger", 15)
@@ -309,7 +309,7 @@ func _builder(body: VBoxContainer, sh: Sheet) -> void:
 		row.add_child(UI.expand(b))
 	v.add_child(row)
 	v.add_child(UI.center(UI.caption("+ you pay more   •   − you ask for money", UI.DIM, 9)))
-	var err := Trade.error(s.state, _draft())
+	var err := Trade.say(Trade.error(s.state, _draft()))
 	if err != "" and not (b_give.is_empty() and b_get.is_empty()):
 		v.add_child(UI.center(UI.wrap(UI.label(err, 13, UI.RED, true))))
 	var send := UI.button("SEND OFFER", _send, "primary", 16)

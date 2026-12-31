@@ -32,12 +32,13 @@ A realistic franchise-cricket auction game built in **Godot 4.7**. It runs on th
 - 214 fictional players. Each default name is a sound-alike: it keeps a similar first initial and a different surname, so fans can tell who's who without real names being used.
 - **Roster editor** (home screen → *Roster editor*): rename any player or team, including team codes, on your own device.
   - Renames are saved locally in `user://roster.json`.
-  - **Upload player file (JSON)** loads names for players, legends and teams in one go. Files are read on the device and never sent anywhere; online rooms only sync IDs.
+  - **Upload player file (JSON)** loads names for players, legends and teams in one go. The file is saved on the device. If you create an online room, your changed names and colours are stored in that room so everyone in it sees them.
   - **Export** copies your renames as a roster file. On the web it also downloads the file.
   - **Import** applies a pasted roster file, so fans can share name packs.
-  - Names are for display only. Online rooms sync player and team IDs, so each device shows its own roster.
+  - Names are for display only. An online room shows the names of the host who created it on every device; your own names come back when you leave.
 - **Legends**: tick *Include legends* in the lobby to add the players in `data/legends.json`.
-- **Trade window**: after the auction, franchises (bots included) can swap up to 3 players each way, with or without money. Offers the payer can't afford are rejected automatically.
+- **My rooms** (home screen, signed in): the online rooms you created, to open again or delete. Each account can have 5 at a time. Deleting a room removes everything stored in it, including names.
+- **Trade window** (*Include trade window* in the lobby, on by default): after the auction, franchises (bots included) can swap up to 3 players each way, with or without money. Offers the payer can't afford are rejected automatically.
 - 10 fictional city franchises, e.g. *Mumbai Monsoon*, *Chennai Surge*, *Ahmedabad Kites*. They have their own names, colours and original crests; nothing is derived from any real league's branding.
 
 ## Project layout
@@ -97,7 +98,7 @@ godot --headless --path . --export-debug "Android (Friends)" export/friends/andr
 godot --headless --path . --export-release "Web (Friends)" export/friends/web/index.html
 ```
 
-**Keep the Friends edition private.** `private/` is git-ignored. Don't upload the Friends build to the Play Store or to a public URL; share the APK directly with friends. Both editions can play in the same online room, because rooms sync IDs and each device shows its own names.
+**Keep the Friends edition private.** `private/` is git-ignored. Don't upload the Friends build to the Play Store or to a public URL; share the APK directly with friends. Both editions can play in the same online room, because rooms sync IDs, plus the names of the host who created the room. A Friends-edition host therefore stores the real names in that room.
 
 ## Accounts and sign-in
 
@@ -150,7 +151,7 @@ To set up Firebase:
 There's no server to run. The host's device acts as the auctioneer: it closes lots and drives the AI teams. If the host disconnects, the earliest-joined player who is still online takes over automatically. Bids are Realtime Database transactions, so two people bidding at the same moment can't both win. The free Spark plan is enough for casual play.
 
 > Firebase web API keys identify the project; they are not secrets. Access is controlled by the
-> database rules. Rooms are not deleted automatically. You can clear old ones from the console now and then.
+> database rules. Rooms are not deleted automatically: hosts delete their own under *My rooms*.
 
 ## Exporting
 

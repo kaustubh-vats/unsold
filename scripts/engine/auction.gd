@@ -381,21 +381,31 @@ static func humans_in_play(state: Dictionary, now := 0) -> bool:
 	return false
 
 
-## Multiplayer fast-forward vote: [votes, needed]. Every human team that is
-## still connected has to tap ▶▶ before the lot skips to its final bid.
+## Multiplayer fast-forward: [done, needed]. A connected human team is done with
+## the lot once it has tapped ▶▶ or passed. Teams that can't bid on this player
+## anyway aren't waited for, unless nobody can: then they all have to tap.
 static func ff_votes(state: Dictionary, now := 0) -> Array:
-	var votes: Dictionary = state.get("auction", {}).get("ff", {})
+	var a: Dictionary = state.get("auction", {})
+	var votes: Dictionary = a.get("ff", {})
+	var passes: Dictionary = a.get("passes", {})
 	var teams: Dictionary = state.get("teams", {})
 	var offline := _offline_teams(state, now)
+	var p := DB.player(a.get("pid", ""))
 	var have := 0
 	var need := 0
+	var out := 0
 	for tid in human_teams(state):
 		if not teams.has(tid) or offline.has(tid):
 			continue
-		need += 1
-		if votes.has(tid):
+		var leads: bool = a.get("bidder", "") == tid
+		if votes.has(tid) or (passes.has(tid) and not leads):
 			have += 1
-	return [have, need]
+			need += 1
+		elif not leads and not p.is_empty() and not Rules.can_bid(teams[tid], p, current_next(state)):
+			out += 1
+		else:
+			need += 1
+	return [have, need if need > 0 else out]
 
 
 static func ff_agreed(state: Dictionary, now := 0) -> bool:
@@ -563,8 +573,10 @@ static func finish_updates(state: Dictionary, now := 0) -> Dictionary:
 		up["teams/%s/xi" % tid] = XI.best_xi(teams[tid].get("squad", {}).keys())
 	up["auction/phase"] = "done"
 	up["trades"] = null
-	up["meta/trade_ends"] = now + Trade.WINDOW_MS if state.get("meta", {}).get("online", false) else null
-	up["meta/status"] = "trade"
+	var meta: Dictionary = state.get("meta", {})
+	var trading: bool = meta.get("settings", {}).get("trade", true)
+	up["meta/trade_ends"] = now + Trade.WINDOW_MS if trading and meta.get("online", false) else null
+	up["meta/status"] = "trade" if trading else "review"
 	return up
 
 

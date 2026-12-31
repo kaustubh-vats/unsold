@@ -104,6 +104,9 @@ func _create() -> void:
 	_say("Creating room…", UI.MUTED)
 	var err := await Game.create_room()
 	busy = false
+	if err == Game.ROOMS_FULL and is_inside_tree():
+		_say("")
+		_open_rooms()
 	if err != "" and is_instance_valid(status_label):
 		_say(err)
 
@@ -174,4 +177,79 @@ func _build_online() -> void:
 	jb.custom_minimum_size.x = 110
 	row.add_child(jb)
 	mv.add_child(row)
-	mv.add_child(UI.button("Create a room", _create))
+	var last := UI.hbox(10)
+	last.add_child(UI.expand(UI.button("Create a room", _create)))
+	last.add_child(UI.expand(UI.button("My rooms", _open_rooms, "ghost")))
+	mv.add_child(last)
+
+
+func _open_rooms() -> void:
+	Sheet.open(self, "MY ROOMS", _rooms_page)
+
+
+## The rooms this account created: open one again, or delete it.
+func _rooms_page(body: VBoxContainer, sheet: Sheet) -> void:
+	var note := UI.wrap(UI.label("Loading…", 14, UI.MUTED))
+	body.add_child(note)
+	var rooms: Array = await Game.my_rooms()
+	if not is_instance_valid(note) or note.is_queued_for_deletion():
+		return
+	note.text = "You haven't created any rooms yet." if rooms.is_empty() \
+		else "%d of %d rooms used.%s" % [rooms.size(), Game.MAX_ROOMS,
+			" Delete one to create another." if rooms.size() >= Game.MAX_ROOMS else ""]
+	for r in rooms:
+		var code: String = r["code"]
+		var p := UI.glass(12)
+		var h := UI.hbox(8)
+		p.add_child(h)
+		var v := UI.vbox(0)
+		v.add_child(UI.display(code, 28, UI.GOLD))
+		var info := UI.label(_room_date(r["created"]), 12, UI.MUTED)
+		v.add_child(info)
+		h.add_child(UI.expand(v))
+		h.add_child(UI.small_button("Open", func():
+			if busy or not _check_name():
+				return
+			busy = true
+			var err := await Game.join_room(code)
+			busy = false
+			if err != "" and is_inside_tree():
+				UI.toast(self, err)))
+		var del := UI.small_button("Delete", Callable())
+		del.pressed.connect(func(): _delete_room(del, code, sheet))
+		h.add_child(del)
+		body.add_child(p)
+		_room_status(info, code)
+
+
+func _room_date(ms: int) -> String:
+	var bias := int(Time.get_time_zone_from_system()["bias"]) * 60
+	var d := Time.get_datetime_dict_from_unix_time(ms / 1000 + bias)
+	return "%d %s, %02d:%02d" % [d["day"], ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+		"Sep", "Oct", "Nov", "Dec"][int(d["month"]) - 1], d["hour"], d["minute"]]
+
+
+func _room_status(info: Label, code: String) -> void:
+	var st = await Firebase.get_value("rooms/%s/meta/status" % code)
+	if is_instance_valid(info) and st != null:
+		info.text += "  •  " + {"lobby": "In lobby", "auction": "Auction running", "trade": "Trade window",
+			"review": "Picking XIs", "results": "Finished"}.get(str(st), "")
+
+
+func _delete_room(btn: Button, code: String, sheet: Sheet) -> void:
+	if not btn.has_meta("armed"):
+		btn.set_meta("armed", true)
+		btn.text = "Tap again"
+		get_tree().create_timer(3.0).timeout.connect(func():
+			if is_instance_valid(btn) and not btn.disabled:
+				btn.remove_meta("armed")
+				btn.text = "Delete")
+		return
+	btn.disabled = true
+	btn.text = "Deleting…"
+	var err: String = await Game.delete_room(code)
+	if not is_inside_tree():
+		return
+	UI.toast(self, err if err != "" else "Room %s deleted" % code, UI.RED if err != "" else UI.GREEN)
+	if is_instance_valid(sheet) and not sheet.is_queued_for_deletion():
+		sheet.refresh()

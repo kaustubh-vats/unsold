@@ -18,6 +18,10 @@ static func ensure_loaded() -> void:
 	for t in _teams:
 		t["short"] = t["id"]
 		_team_by_id[t["id"]] = t
+	for id in _players:
+		_public["players"][id] = _players[id]["name"]
+	for t in _teams:
+		_public["teams"][t["id"]] = _team_fields(t)
 	_apply_edition_names()
 	for id in _players:
 		_default_names[id] = _players[id]["name"]
@@ -53,13 +57,65 @@ static func _load_players(path: String, prefix: String) -> Array:
 # ------------------------------------------------------------------ roster editor
 # Users can rename players and teams on their own device. Overrides live in
 # user://roster.json and can be exported/imported as a shareable roster file.
-# They are display-only: rooms sync player/team ids, never names.
+# They are display-only. An online room shows its host's names on every device
+# (see room_names); each player's own names come back when they leave it.
 
 const ROSTER_FILE := "user://roster.json"
 const ROSTER_FORMAT := "unsold-roster-1"
 static var _default_names: Dictionary = {}
 static var _default_teams: Dictionary = {}
 static var _overrides: Dictionary = {"players": {}, "teams": {}}
+static var _public: Dictionary = {"players": {}, "teams": {}}   # names every copy of the game has
+static var _room_on := false   # showing a room host's names right now
+
+
+static func _team_fields(t: Dictionary) -> Dictionary:
+	var out := {}
+	for k in ["name", "short", "primary", "secondary"]:
+		out[k] = t[k]
+	return out
+
+
+## This device's names for a room it hosts: only what differs from the names
+## every copy of the game has. "v" keeps the entry there when nothing differs.
+static func room_names() -> Dictionary:
+	ensure_loaded()
+	end_room_names()
+	var out := {"v": 1, "players": {}, "teams": {}}
+	for id in _players:
+		if _players[id]["name"] != _public["players"][id]:
+			out["players"][id] = _players[id]["name"]
+	for id in _team_by_id:
+		var t := _team_fields(_team_by_id[id])
+		if t != _public["teams"][id]:
+			out["teams"][id] = t
+	return out
+
+
+## Show a room host's names. Nothing is saved: the player's own names are kept.
+static func use_room_names(d: Dictionary) -> void:
+	ensure_loaded()
+	var mine := _overrides
+	_overrides = {"players": {}, "teams": {}}
+	for id in _players:
+		_players[id]["name"] = _public["players"][id]
+	for id in _team_by_id:
+		_team_by_id[id].merge(_public["teams"][id], true)
+	_apply_roster(d)
+	_overrides = mine
+	_room_on = true
+
+
+## Back to this device's own names.
+static func end_room_names() -> void:
+	if not _room_on:
+		return
+	_room_on = false
+	for id in _default_names:
+		_players[id]["name"] = _default_names[id]
+	for id in _default_teams:
+		_team_by_id[id].merge(_default_teams[id], true)
+	_apply_roster(_overrides.duplicate(true))
 
 
 ## Private "Friends" edition: builds exported with the `realnames` feature tag
@@ -135,6 +191,7 @@ static func save_roster() -> void:
 
 static func set_player_name(id: String, name: String) -> void:
 	ensure_loaded()
+	end_room_names()
 	name = name.strip_edges().substr(0, 32)
 	if name == "" or name == _default_names.get(id, ""):
 		_players[id]["name"] = _default_names[id]
@@ -147,6 +204,7 @@ static func set_player_name(id: String, name: String) -> void:
 
 static func set_team_names(id: String, name: String, short: String) -> void:
 	ensure_loaded()
+	end_room_names()
 	var t: Dictionary = _team_by_id[id]
 	var def: Dictionary = _default_teams[id]
 	t["name"] = name.strip_edges().substr(0, 32) if name.strip_edges() != "" else def["name"]
@@ -197,6 +255,7 @@ static func export_roster() -> String:
 ## Import a roster file's text. Returns {ok, count, error}.
 static func import_roster(text: String) -> Dictionary:
 	ensure_loaded()
+	end_room_names()
 	var d = JSON.parse_string(text)
 	if typeof(d) != TYPE_DICTIONARY or d.get("format", "") != ROSTER_FORMAT:
 		return {"ok": false, "count": 0, "error": "Not an Unsold roster file"}
@@ -207,6 +266,7 @@ static func import_roster(text: String) -> Dictionary:
 
 static func reset_roster() -> void:
 	ensure_loaded()
+	end_room_names()
 	for id in _default_names:
 		_players[id]["name"] = _default_names[id]
 	for id in _default_teams:

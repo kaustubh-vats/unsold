@@ -29,8 +29,10 @@ class FakeServer extends Node:
 	func now() -> int:
 		return int(Time.get_unix_time_from_system() * 1000.0)
 
+	var lists := {}          # my_rooms
+
 	func _rel(path: String) -> String:
-		return path.trim_prefix("rooms/ROOM22").trim_prefix("/")
+		return "/".join(path.split("/").slice(2))
 
 	func _push(kind: String, path: String, v) -> void:
 		for h in subs:
@@ -42,6 +44,10 @@ class FakeServer extends Node:
 
 	func get_value(path: String):
 		await get_tree().create_timer(0.03).timeout
+		if path.begins_with("my_rooms/"):
+			return Auction.read_path(lists, path.trim_prefix("my_rooms/"))
+		if data.is_empty():
+			return null
 		return data.duplicate(true) if _rel(path) == "" else Auction.read_path(data, _rel(path))
 
 	func update(_path: String, up: Dictionary) -> bool:
@@ -56,6 +62,13 @@ class FakeServer extends Node:
 		return true
 
 	func set_value(path: String, v) -> bool:
+		if path.begins_with("my_rooms/"):
+			Auction.put_path(lists, path.trim_prefix("my_rooms/"), _norm(v))
+			return true
+		if _rel(path) == "":
+			data = _norm(v) if v != null else {}
+			_push("put", "", _norm(v))
+			return true
 		Auction.put_path(data, _rel(path), _norm(v))
 		_push("put", _rel(path), _norm(v))
 		return true
@@ -193,5 +206,49 @@ func _run() -> void:
 	await b.set_trade_done(true)
 	await create_timer(1.5).timeout
 	_check(a.status() == "review" and b.status() == "review", "both move on to picking the XI")
+
+	print("a new room uses the host's names on every phone")
+	for s in [a, b]:
+		s._left = true
+		s.set_process(false)
+		srv.unlisten(s._listen_handle)
+	DB.end_room_names()
+	srv.data = {}
+	var plain: String = DB.player("p000")["name"]
+	DB._players["p000"]["name"] = "Host Name"   # in memory only, nothing is saved
+	fb.uid = "h"
+	var h = load("res://scripts/store/rtdb_store.gd").new()
+	root.add_child(h)
+	var err: String = await h.create("Hosty")
+	_check(err == "", "room created " + err)
+	DB._players["p000"]["name"] = plain         # now we are the friend's phone
+	fb.uid = "j"
+	var j = load("res://scripts/store/rtdb_store.gd").new()
+	root.add_child(j)
+	err = await j.join(h.room_code, "Joiner")
+	_check(err == "" and DB.player("p000")["name"] == "Host Name", "the friend sees the host's names %s" % err)
+
+	print("deleting a room")
+	var g = root.get_node("Game")
+	fb.uid = "h"
+	_check((await g.my_rooms()).map(func(r): return r["code"]) == [h.room_code], "it's in the host's list")
+	srv.silent = {j._listen_handle: true}       # the friend's phone misses the news
+	_check(await g.delete_room(h.room_code) == "" and (await g.my_rooms()).is_empty(), "deleted and off the list")
+	await create_timer(0.2).timeout
+	_check(h.closed, "a phone in the room is told")
+	j._link_down("test")
+	t0 = Time.get_ticks_msec()
+	while not j.closed and Time.get_ticks_msec() - t0 < 12000:
+		await create_timer(0.1).timeout
+	_check(j.closed, "one that was asleep finds out after %.0f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	h.leave()
+	j.leave()
+	await create_timer(1.5).timeout
+	_check(srv.data.get("players", {}).is_empty(), "nothing is left behind")
+	for i in 5:
+		srv.lists["h"]["AAAA2%d" % i] = i
+	_check(await g.create_room() == g.ROOMS_FULL, "a sixth room is refused")
+	DB.end_room_names()
+	_check(DB.player("p000")["name"] != "Host Name", "and gets their own back after leaving")
 	print("RESULT: ", "PASS" if fails == 0 else "FAIL (%d)" % fails)
 	quit(0)

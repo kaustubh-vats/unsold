@@ -1,8 +1,7 @@
 extends VBoxContainer
 ## Roster editor: rename any player, legend or team on this device, or load a
-## player file (JSON) with all the names at once. Files stay on this device:
-## nothing here is ever uploaded. Names are display-only; online
-## rooms sync ids, so each device shows its own roster.
+## player file (JSON) with all the names at once. Saved on this device.
+## Names are display-only; an online room shows its host's names to everyone.
 
 const PAGE := 40
 
@@ -66,7 +65,7 @@ func _ready() -> void:
 	add_child(row)
 	var up := UI.button("UPLOAD PLAYER FILE (JSON)", _pick_file, "primary", 14)
 	add_child(up)
-	add_child(UI.center(UI.caption("Stays on this device  •  never uploaded", UI.MUTED, 10)))
+	add_child(UI.center(UI.caption("Saved on this device  •  friends see them in rooms you create", UI.MUTED, 10)))
 	_render()
 
 

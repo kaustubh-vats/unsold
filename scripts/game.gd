@@ -6,6 +6,8 @@ signal theme_changed
 signal wishlist_changed
 
 const PROFILE := "user://profile.cfg"
+const MAX_ROOMS := 5
+const ROOMS_FULL := "You already have 5 rooms. Delete one to create another."
 const WISHLIST := "user://wishlist.cfg"
 
 var player_name := ""
@@ -100,6 +102,7 @@ func goto(screen: String) -> void:
 func _set_store(s: RoomStore) -> void:
 	if store != null and is_instance_valid(store):
 		store.leave()
+	DB.end_room_names()
 	store = s
 	results_cache.clear()
 	add_child(s)
@@ -112,7 +115,28 @@ func start_single() -> void:
 	goto("lobby")
 
 
+## Rooms this account created and hasn't deleted, newest first: [{code, created}].
+func my_rooms() -> Array:
+	var d = await Firebase.get_value("my_rooms/" + Firebase.uid)
+	var out := []
+	if typeof(d) == TYPE_DICTIONARY:
+		for code in d:
+			out.append({"code": str(code), "created": int(d[code])})
+		out.sort_custom(func(a, b): return a["created"] > b["created"])
+	return out
+
+
+## Deletes a room for everyone in it. Returns "" or an error.
+func delete_room(code: String) -> String:
+	if not await Firebase.set_value("rooms/" + code, null) \
+			or not await Firebase.set_value("my_rooms/%s/%s" % [Firebase.uid, code], null):
+		return "Couldn't delete room %s. Check your connection and try again." % code
+	return ""
+
+
 func create_room() -> String:
+	if (await my_rooms()).size() >= MAX_ROOMS:
+		return ROOMS_FULL
 	var s := RtdbStore.new()
 	_set_store(s)
 	var err := await s.create(player_name)
@@ -137,6 +161,7 @@ func join_room(code: String) -> String:
 func leave_room() -> void:
 	if store != null and is_instance_valid(store):
 		store.leave()
+	DB.end_room_names()
 	store = null
 	results_cache.clear()
 
