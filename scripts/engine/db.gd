@@ -22,7 +22,7 @@ static func ensure_loaded() -> void:
 	for id in _players:
 		_default_names[id] = _players[id]["name"]
 	for t in _teams:
-		_default_teams[t["id"]] = {"name": t["name"], "short": t["short"]}
+		_default_teams[t["id"]] = {"name": t["name"], "short": t["short"], "primary": t["primary"], "secondary": t["secondary"]}
 	_load_overrides()
 
 
@@ -117,7 +117,12 @@ static func _apply_roster(d: Dictionary) -> int:
 					t["name"] = nm
 				if sh != "":
 					t["short"] = sh
-				_overrides["teams"][id] = {"name": t["name"], "short": t["short"]}
+				# Optional team colours, e.g. "primary": "#1a2b3c".
+				for k in ["primary", "secondary"]:
+					var c := str(ts[id].get(k, "")).strip_edges()
+					if Color.html_is_valid(c):
+						t[k] = "#" + c.trim_prefix("#")
+				_store_team(id)
 				n += 1
 	return n
 
@@ -146,11 +151,24 @@ static func set_team_names(id: String, name: String, short: String) -> void:
 	var def: Dictionary = _default_teams[id]
 	t["name"] = name.strip_edges().substr(0, 32) if name.strip_edges() != "" else def["name"]
 	t["short"] = short.strip_edges().to_upper().substr(0, 4) if short.strip_edges() != "" else def["short"]
-	if t["name"] == def["name"] and t["short"] == def["short"]:
+	if name.strip_edges() == "" and short.strip_edges() == "":
+		# "Reset" also brings the original colours back.
+		t["primary"] = def["primary"]
+		t["secondary"] = def["secondary"]
+	_store_team(id)
+	save_roster()
+
+
+## Remember what differs from the built-in team, or forget it if nothing does.
+static func _store_team(id: String) -> void:
+	var t: Dictionary = _team_by_id[id]
+	var now := {}
+	for k in ["name", "short", "primary", "secondary"]:
+		now[k] = t[k]
+	if now == _default_teams[id]:
 		_overrides["teams"].erase(id)
 	else:
-		_overrides["teams"][id] = {"name": t["name"], "short": t["short"]}
-	save_roster()
+		_overrides["teams"][id] = now
 
 
 static func default_player_name(id: String) -> String:
@@ -192,8 +210,7 @@ static func reset_roster() -> void:
 	for id in _default_names:
 		_players[id]["name"] = _default_names[id]
 	for id in _default_teams:
-		_team_by_id[id]["name"] = _default_teams[id]["name"]
-		_team_by_id[id]["short"] = _default_teams[id]["short"]
+		_team_by_id[id].merge(_default_teams[id], true)
 	_overrides = {"players": {}, "teams": {}}
 	save_roster()
 
