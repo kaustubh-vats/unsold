@@ -6,6 +6,7 @@ const SCREENS := {
 	"home": preload("res://scripts/ui/screens/home_screen.gd"),
 	"lobby": preload("res://scripts/ui/screens/lobby_screen.gd"),
 	"auction": preload("res://scripts/ui/screens/auction_screen.gd"),
+	"trade": preload("res://scripts/ui/screens/trade_screen.gd"),
 	"review": preload("res://scripts/ui/screens/review_screen.gd"),
 	"results": preload("res://scripts/ui/screens/results_screen.gd"),
 	"roster": preload("res://scripts/ui/screens/roster_screen.gd"),
@@ -18,6 +19,7 @@ var holder: MarginContainer
 var screen: Control
 var bg_tex: TextureRect
 var backdrop: Control
+var link_note: PanelContainer   # "Reconnecting…" / "Waiting for the host…"
 
 
 func _ready() -> void:
@@ -29,6 +31,7 @@ func _ready() -> void:
 	holder.add_theme_constant_override("margin_top", 18)
 	holder.add_theme_constant_override("margin_bottom", 14)
 	add_child(holder)
+	_build_link_note()
 	Game.screen_requested.connect(show_screen)
 	Game.theme_changed.connect(_on_theme_changed)
 	show_screen("home")
@@ -37,9 +40,29 @@ func _ready() -> void:
 ## Swap palettes: rebuild the theme, the backdrop and the current screen.
 func _on_theme_changed() -> void:
 	_build_backdrop()
+	_build_link_note()
 	var name := current
 	current = ""
 	show_screen(name)
+
+
+func _build_link_note() -> void:
+	if link_note != null:
+		link_note.queue_free()
+	link_note = UI.chip(" ", UI.RED, Color.WHITE, 13)
+	link_note.z_index = 90
+	link_note.top_level = true
+	link_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	link_note.visible = false
+	add_child(link_note)
+
+
+func _show_link(msg: String) -> void:
+	link_note.visible = msg != ""
+	if msg != "":
+		link_note.get_child(0).text = msg
+		link_note.reset_size()
+		link_note.position = Vector2((size.x - link_note.size.x) / 2.0, 4)
 
 
 func _build_backdrop() -> void:
@@ -57,7 +80,9 @@ func _build_backdrop() -> void:
 	base.set_anchors_preset(Control.PRESET_FULL_RECT)
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.add_child(base)
-	if ResourceLoader.exists("res://assets/bg.jpg"):
+	bg_tex = null
+	# The floodlit night photo only suits the dark theme; light gets a clean sky.
+	if not UI.light and ResourceLoader.exists("res://assets/bg.jpg"):
 		bg_tex = TextureRect.new()
 		bg_tex.texture = load("res://assets/bg.jpg")
 		bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -65,14 +90,14 @@ func _build_backdrop() -> void:
 		bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		backdrop.add_child(bg_tex)
-	# Gradient wash so text stays readable over the floodlights: dark in the
-	# dark theme, a bright daylight wash in the light theme.
+	# Dark: a wash so text stays readable over the floodlights.
+	# Light: pale blue sky fading to near white.
 	var shade := TextureRect.new()
 	var g := Gradient.new()
 	var w := Color(UI.BG, 1.0)
-	g.set_color(0, Color(w, 0.62 if UI.light else 0.35))
-	g.set_color(1, Color(w, 0.97 if UI.light else 0.92))
-	g.add_point(0.45, Color(w, 0.88 if UI.light else 0.7))
+	g.set_color(0, Color("d6e4fb") if UI.light else Color(w, 0.35))
+	g.set_color(1, w if UI.light else Color(w, 0.92))
+	g.add_point(0.45, Color("eaf0fb") if UI.light else Color(w, 0.7))
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill_from = Vector2(0.5, 0.0)
@@ -83,7 +108,8 @@ func _build_backdrop() -> void:
 	shade.stretch_mode = TextureRect.STRETCH_SCALE
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.add_child(shade)
-	_add_dust()
+	if not UI.light:
+		_add_dust()
 
 
 ## Slow drifting specks of floodlight dust for atmosphere.
@@ -101,7 +127,7 @@ func _add_dust() -> void:
 	p.initial_velocity_max = 18
 	p.scale_amount_min = 1.0
 	p.scale_amount_max = 2.5
-	p.color = Color(0.85, 0.6, 0.1, 0.18) if UI.light else Color(1.0, 0.85, 0.45, 0.22)
+	p.color = Color(1.0, 0.85, 0.45, 0.22)
 	p.position = Vector2(270, 480)
 	backdrop.add_child(p)
 
@@ -134,6 +160,7 @@ func _process(_dt: float) -> void:
 		holder.add_theme_constant_override("margin_left", side)
 		holder.add_theme_constant_override("margin_right", side)
 	var s := Game.store
+	_show_link(s.link_message() if s != null and is_instance_valid(s) else "")
 	if s == null or not is_instance_valid(s):
 		if not current in ["home", "roster", "auth"]:
 			show_screen("home")
@@ -141,5 +168,5 @@ func _process(_dt: float) -> void:
 	if s.state.is_empty():
 		return
 	var st := s.status()
-	if st in ["lobby", "auction", "review", "results"] and st != current:
+	if st in ["lobby", "auction", "trade", "review", "results"] and st != current:
 		show_screen(st)

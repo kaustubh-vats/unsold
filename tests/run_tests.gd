@@ -1,9 +1,19 @@
 extends SceneTree
 ## Minimal headless test runner.
 ## Usage: godot --headless --path . -s res://tests/run_tests.gd
+## Add `-- only=trade,ai` to run only tests whose name contains one of the words,
+## or `-- skip=trade,ai` for the rest (handy for running parts side by side).
 
 var failures := 0
 var passed := 0
+
+
+func _wanted(name: String) -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("only=") or a.begins_with("skip="):
+			var hit := Array(a.substr(5).split(",")).any(func(w): return name.contains(w))
+			return hit == a.begins_with("only=")
+	return true
 
 
 func _initialize() -> void:
@@ -23,7 +33,7 @@ func _initialize() -> void:
 		inst.set("runner", self)
 		for m in script.get_script_method_list():
 			var name: String = m["name"]
-			if not name.begins_with("test_"):
+			if not name.begins_with("test_") or not _wanted(f + "." + name):
 				continue
 			var before := failures
 			var t0 := Time.get_ticks_msec()

@@ -132,9 +132,17 @@ func _apply_auth(r: Dictionary) -> String:
 	display_name = str(r.get("name", ""))
 	if display_name == "" and email != "":
 		display_name = email.split("@")[0]
-	server_offset_ms = await backend.server_offset()
+	await sync_clock()
 	auth_changed.emit()
 	return ""
+
+
+## Re-read the server clock. Every device must agree on when a lot ends; if the
+## server can't be reached, the last known offset stays in use.
+func sync_clock() -> void:
+	var o = await backend.server_offset()
+	if o != null:
+		server_offset_ms = int(o)
 
 
 func server_now() -> int:
@@ -164,6 +172,10 @@ func transaction(path: String, fn: Callable, max_tries := 8) -> Dictionary:
 
 func listen(path: String, cb: Callable) -> int:
 	return backend.listen(path, cb)
+
+
+func relisten(handle: int) -> void:
+	backend.relisten(handle)
 
 
 func unlisten(handle: int) -> void:

@@ -71,6 +71,23 @@ func _save_wishlist() -> void:
 	wishlist_changed.emit()
 
 
+## A short history of connection trouble in online rooms, on this device only.
+## Holds room codes, times and what happened; never names, accounts or keys.
+const NET_LOG := "user://connection.log"
+
+
+func log_net(line: String) -> void:
+	var lines := net_log().split("\n", false)
+	lines.append("%s  %s" % [Time.get_datetime_string_from_system(false, true), line])
+	var f := FileAccess.open(NET_LOG, FileAccess.WRITE)
+	if f:
+		f.store_string("\n".join(lines.slice(-100)))
+
+
+func net_log() -> String:
+	return FileAccess.get_file_as_string(NET_LOG) if FileAccess.file_exists(NET_LOG) else ""
+
+
 func toggle_theme() -> void:
 	UI.set_light(not UI.light)
 	theme_changed.emit()

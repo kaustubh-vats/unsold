@@ -1,6 +1,7 @@
 extends VBoxContainer
-## Roster editor: rename any player or team on this device, and export/import
-## roster files so fans can share name packs. Names are display-only; online
+## Roster editor: rename any player, legend or team on this device, or load a
+## player file (JSON) with all the names at once. Files stay on this device:
+## nothing here is ever uploaded. Names are display-only; online
 ## rooms sync ids, so each device shows its own roster.
 
 const PAGE := 40
@@ -16,6 +17,7 @@ var import_panel: PanelContainer
 var import_text: TextEdit
 var reset_armed := false
 var shown := PAGE
+var _js_cb: JavaScriptObject    # keeps the browser's file callback alive
 
 
 func _ready() -> void:
@@ -28,7 +30,7 @@ func _ready() -> void:
 	tv.add_child(UI.display("Roster editor", 34))
 	top.add_child(tv)
 	add_child(top)
-	add_child(UI.segmented(["Players", "Teams"], ["players", "teams"], tab, func(v):
+	add_child(UI.segmented(["Players", "Legends", "Teams"], ["players", "legends", "teams"], tab, func(v):
 		tab = v
 		shown = PAGE
 		_render()))
@@ -57,25 +59,77 @@ func _ready() -> void:
 	_build_import_panel()
 	var row := UI.hbox(8)
 	row.add_child(UI.expand(UI.button("Export", _export, "normal", 15)))
-	row.add_child(UI.expand(UI.button("Import", _toggle_import, "normal", 15)))
+	row.add_child(UI.expand(UI.button("Paste", _toggle_import, "normal", 15)))
 	var reset := UI.button("Reset all", Callable(), "danger", 15)
 	reset.pressed.connect(func(): _reset(reset))
 	row.add_child(UI.expand(reset))
 	add_child(row)
+	var up := UI.button("UPLOAD PLAYER FILE (JSON)", _pick_file, "primary", 14)
+	add_child(up)
+	add_child(UI.center(UI.caption("Stays on this device  •  never uploaded", UI.MUTED, 10)))
 	_render()
+
+
+## Choose one or more JSON files with the system picker (or the browser's).
+func _pick_file() -> void:
+	if OS.has_feature("web"):
+		_js_cb = JavaScriptBridge.create_callback(func(a: Array): _import([str(a[0])]))
+		JavaScriptBridge.get_interface("window").unsoldFileCb = _js_cb
+		JavaScriptBridge.eval("""(function () {
+			const i = document.createElement('input');
+			i.type = 'file'; i.accept = '.json,application/json'; i.multiple = true;
+			i.style.display = 'none';
+			i.onchange = async () => {
+				for (const f of i.files) window.unsoldFileCb(f.size < 2000000 ? await f.text() : '');
+				i.remove();
+			};
+			document.body.appendChild(i);
+			i.click();
+		})();""", true)
+		return
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		_toggle_import()
+		UI.toast(self, "No file picker here: paste the file's text instead")
+		return
+	# Android phones often don't know .json as a type, so show every file there.
+	var filters_ := PackedStringArray() if OS.has_feature("android") else PackedStringArray(["*.json;Player file"])
+	DisplayServer.file_dialog_show("Choose a player file", "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES, filters_,
+		func(ok: bool, paths: PackedStringArray, _i: int):
+			if not ok:
+				return
+			var texts := []
+			for p in paths:
+				var fa := FileAccess.open(p, FileAccess.READ)
+				texts.append(fa.get_as_text() if fa != null and fa.get_length() < 2000000 else "")
+			_import.call_deferred(texts))
+
+
+func _import(texts: Array) -> void:
+	var n := 0
+	var err := ""
+	for t in texts:
+		var res := DB.import_roster(t)
+		n += res["count"]
+		if not res["ok"]:
+			err = res["error"]
+	if n > 0:
+		UI.toast(self, "Loaded %d names" % n, UI.GREEN)
+		_render()
+	elif err != "":
+		UI.toast(self, err)
 
 
 func _render() -> void:
 	UI.clear(list)
-	search.visible = tab == "players"
-	filters.visible = tab == "players"
+	search.visible = tab != "teams"
+	filters.visible = tab != "teams"
 	if tab == "teams":
 		count_label.text = "Tap a name or code to edit  •  changes save automatically"
 		for t in DB.teams():
 			list.add_child(_team_row(t["id"]))
 		return
 	var ids := []
-	for id in DB.all_ids():
+	for id in (DB.legend_ids() if tab == "legends" else DB.all_ids()):
 		var p := DB.player(id)
 		if role_filter != "ALL" and p["role"] != role_filter:
 			continue

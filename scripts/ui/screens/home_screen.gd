@@ -52,7 +52,7 @@ func _ready() -> void:
 	add_child(mp_card)
 	_build_online()
 	Firebase.auth_changed.connect(_build_online)
-	var rb := UI.button("Roster editor  •  rename players & teams", func(): Game.goto("roster"), "ghost", 14)
+	var rb := UI.button("Players & teams  •  upload or edit names", func(): Game.goto("roster"), "ghost", 14)
 	rb.custom_minimum_size.y = 44
 	add_child(rb)
 
@@ -149,6 +149,10 @@ func _build_online() -> void:
 	mail.clip_text = true
 	wl.add_child(mail)
 	who.add_child(wl)
+	if Game.net_log() != "":
+		who.add_child(UI.small_button("Copy log", func():
+			DisplayServer.clipboard_set(Game.net_log())
+			UI.toast(self, "Connection log copied", UI.GREEN)))
 	who.add_child(UI.small_button("Sign out", func(): Firebase.sign_out()))
 	mv.add_child(who)
 	var row := UI.hbox(10)

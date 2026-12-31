@@ -65,14 +65,17 @@ func test_xi_valid() -> void:
 	ok(XI.problems(xi, squad).is_empty(), "XI valid: %s" % str(XI.problems(xi, squad)))
 
 
-## A squad short of domestic players must still be able to field a legal XI.
+## A squad short of domestic players plays with fewer than 11: never more than
+## 4 overseas, but still a legal XI so the manager isn't stuck.
 func test_overseas_heavy_squad_can_field_xi() -> void:
 	var os_ids := DB.all_ids().filter(func(id): return DB.player(id)["overseas"])
 	var dom_ids := DB.all_ids().filter(func(id): return not DB.player(id)["overseas"])
 	var squad: Array = os_ids.slice(0, 9) + dom_ids.slice(0, 4)
 	var xi := XI.best_xi(squad)
-	ok(xi.size() == 11, "fields 11 (got %d)" % xi.size())
-	ok(XI.allowed_overseas(squad) == 7, "allows 7 overseas when only 4 domestic")
+	var os_n := xi.filter(func(id): return DB.player(id)["overseas"]).size()
+	ok(os_n == 4 and xi.size() == 8, "4 domestic + 4 overseas take the field, got %d with %d overseas" % [xi.size(), os_n])
+	var greedy := squad.slice(0, 11)
+	ok(not XI.problems(greedy, squad).is_empty() or greedy.filter(func(id): return DB.player(id)["overseas"]).size() <= 4, "more than 4 overseas is refused")
 	ok(XI.problems(xi, squad).is_empty(), "valid: %s" % str(XI.problems(xi, squad)))
 
 
@@ -135,7 +138,7 @@ func test_full_ai_auction() -> void:
 		else:
 			now = int(a["ends"])
 			Auction.apply_updates(state, Auction.advance_updates(state, now))
-	ok(state["meta"]["status"] == "review", "auction finished")
+	ok(state["meta"]["status"] == "trade", "auction finished")
 	var sold := 0
 	for tid in state["teams"]:
 		var t: Dictionary = state["teams"][tid]
@@ -239,7 +242,7 @@ func _ai_auction(seed: int, diff: String) -> Dictionary:
 			else:
 				now = int(a["ends"])
 				Auction.apply_updates(state, Auction.advance_updates(state, now))
-		ok(state["meta"]["status"] == "review", "seed %d finished" % seed)
+		ok(state["meta"]["status"] == "trade", "seed %d finished" % seed)
 		var top := 0
 		for tid in state["teams"]:
 			var t: Dictionary = state["teams"][tid]
@@ -379,7 +382,7 @@ func test_mini_auction() -> void:
 			else:
 				now = int(a["ends"])
 				Auction.apply_updates(state, Auction.advance_updates(state, now))
-		ok(state["meta"]["status"] == "review", "mini %d finished" % n)
+		ok(state["meta"]["status"] == "trade", "mini %d finished" % n)
 		var top := 0
 		var spent := 0
 		for tid in state["teams"]:

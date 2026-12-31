@@ -13,6 +13,7 @@ var _lot_key := ""
 var _seen_n := -1
 var _ai_answered := false
 var _takeover_check := 0
+var _next_idea := 0             # when a bot next thinks about a trade
 
 
 var _paused_at := 0
@@ -44,18 +45,36 @@ func _notification(what: int) -> void:
 
 
 func _process(_dt: float) -> void:
-	if store == null or _busy:
+	if store == null or _busy or store.stalled():
 		return
 	if not store.is_host():
-		if store.is_online() and store.status() == "auction" and Time.get_ticks_msec() > _takeover_check:
+		if store.is_online() and store.status() in ["auction", "trade", "review"] and Time.get_ticks_msec() > _takeover_check:
 			_takeover_check = Time.get_ticks_msec() + 2000
 			store.try_take_over_host()
 		return
 	match store.status():
 		"auction":
 			_tick()
+		"trade":
+			_tick_trade()
 		"review":
 			_check_review()
+
+
+## The trade window: settle offers, let the bots deal, close when all are done.
+func _tick_trade() -> void:
+	var now: int = store.now_ms()
+	if Trade.finished(store.state, now):
+		_next_idea = 0
+		await _run(Trade.end_updates(store.state))
+		return
+	var up := Trade.step(store.state, now)
+	if up.is_empty() and now >= _next_idea:
+		if _next_idea > 0:
+			up = Trade.ai_idea(store.state, rng, now)
+		_next_idea = now + rng.randi_range(5000, 12000)
+	if not up.is_empty():
+		await _run(up)
 
 
 ## Move to results once every human player has confirmed their XI.
@@ -112,6 +131,12 @@ func _tick() -> void:
 	if store.fast_forwarding():
 		# Fast-forward: AI wars resolve in one jump, then the hammer falls at once.
 		var f := AI.choose_bidder(state, rng, true)
+		if not f.is_empty() and int(a.get("ends", 0)) - now < 1500:
+			# The clock is about to run out or already has (a late vote, a slow
+			# network). Bids are refused after it ends, so retrying would hang
+			# the lot forever: give it a little more time first.
+			await _run({"auction/ends": now + 5000})
+			return
 		if f.is_empty():
 			await _run(Auction.settle_updates(state, now))
 		else:

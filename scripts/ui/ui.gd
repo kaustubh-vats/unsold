@@ -12,12 +12,13 @@ static var DARK := {
 	"LINE": Color(1, 1, 1, 0.09), "TEXT": Color("f2f4fa"), "MUTED": Color("97a0bd"), "DIM": Color("5d6684"),
 	"GOLD": Color("ffc53d"), "GOLD_DEEP": Color("f59e0b"), "RED": Color("ff4d6d"), "GREEN": Color("22d38a"),
 	"BLUE": Color("4f8cff"), "FIELD": Color(0.04, 0.05, 0.1, 0.85), "INK": Color(1, 1, 1),
+	"FILL": Color("ffc53d"),
 }
 static var LIGHT := {
-	"BG": Color("eef0f5"), "GLASS": Color(1, 1, 1, 0.9), "GLASS_HI": Color(1, 1, 1, 0.97),
-	"LINE": Color(0.08, 0.1, 0.2, 0.12), "TEXT": Color("141a2b"), "MUTED": Color("586078"), "DIM": Color("8a92a8"),
-	"GOLD": Color("c98a00"), "GOLD_DEEP": Color("a86f00"), "RED": Color("d6284b"), "GREEN": Color("0e9a62"),
-	"BLUE": Color("2563eb"), "FIELD": Color(1, 1, 1, 0.95), "INK": Color(0.05, 0.07, 0.15),
+	"BG": Color("f3f6fc"), "GLASS": Color("ffffff"), "GLASS_HI": Color("ffffff"),
+	"LINE": Color("d9e0ec"), "TEXT": Color("111a2e"), "MUTED": Color("4d5a75"), "DIM": Color("6a768f"),
+	"GOLD": Color("9a5b00"), "GOLD_DEEP": Color("f0a400"), "RED": Color("c8193c"), "GREEN": Color("0a7d4d"),
+	"BLUE": Color("1d5fe0"), "FIELD": Color("ffffff"), "INK": Color("16264a"), "FILL": Color("ffbe2e"),
 }
 const SETTINGS := "user://ui.cfg"
 
@@ -36,6 +37,9 @@ static var GREEN: Color = DARK["GREEN"]
 static var BLUE: Color = DARK["BLUE"]
 static var FIELD: Color = DARK["FIELD"]
 static var INK: Color = DARK["INK"]
+# Gold as a surface (buttons, bars). GOLD itself is for text and borders, so in
+# the light theme it is a deep amber that stays readable on white.
+static var FILL: Color = DARK["FILL"]
 # Kept for compatibility with older code paths.
 static var PANEL: Color = DARK["GLASS"]
 static var PANEL2: Color = DARK["GLASS_HI"]
@@ -61,7 +65,7 @@ static func set_light(on: bool, save := true) -> void:
 	BG = p["BG"]; GLASS = p["GLASS"]; GLASS_HI = p["GLASS_HI"]; LINE = p["LINE"]
 	TEXT = p["TEXT"]; MUTED = p["MUTED"]; DIM = p["DIM"]; GOLD = p["GOLD"]
 	GOLD_DEEP = p["GOLD_DEEP"]; RED = p["RED"]; GREEN = p["GREEN"]; BLUE = p["BLUE"]
-	FIELD = p["FIELD"]; INK = p["INK"]; PANEL = GLASS; PANEL2 = GLASS_HI
+	FIELD = p["FIELD"]; INK = p["INK"]; FILL = p["FILL"]; PANEL = GLASS; PANEL2 = GLASS_HI
 	if save:
 		var cfg := ConfigFile.new()
 		cfg.set_value("ui", "light", on)
@@ -77,7 +81,8 @@ static func ink(a: float) -> Color:
 ## A panel tint of a team colour: deep on dark, pale on light.
 static func shade(col: Color, amount := 0.45, alpha := 0.9) -> Color:
 	if light:
-		return Color(col.lightened(clampf(0.95 - amount * 0.5, 0.6, 0.85)), alpha)
+		# Solid and clean: a wash of the team colour over white.
+		return Color.WHITE.lerp(col, clampf(0.3 - amount * 0.32, 0.08, 0.2))
 	return Color(col.darkened(amount), alpha)
 
 
@@ -148,6 +153,14 @@ static func box(color: Color, radius := 14, pad := 14, border := Color(0, 0, 0, 
 
 
 static func glow(s: StyleBoxFlat, color: Color, size := 14) -> StyleBoxFlat:
+	if light:
+		# Glows look like dirt on a pale background: use a soft drop shadow, and
+		# make the panel opaque so the shadow doesn't show through it.
+		s.bg_color = Color.WHITE.blend(s.bg_color)
+		s.shadow_color = Color(0.09, 0.15, 0.3, 0.13 if color.a > 0.0 else 0.0)
+		s.shadow_size = mini(size, 8)
+		s.shadow_offset = Vector2(0, 3)
+		return s
 	s.shadow_color = color
 	s.shadow_size = size
 	return s
@@ -159,8 +172,8 @@ static func make_theme() -> Theme:
 	t.default_font_size = 17
 	t.set_color("font_color", "Label", TEXT)
 	t.set_stylebox("normal", "Button", box(GLASS_HI, 14, 14, LINE))
-	t.set_stylebox("hover", "Button", box(GLASS_HI.lightened(0.06), 14, 14, GOLD.darkened(0.35)))
-	t.set_stylebox("pressed", "Button", box(GLASS_HI.darkened(0.15), 14, 14, GOLD))
+	t.set_stylebox("hover", "Button", box(GLASS_HI.lightened(0.06), 14, 14, GOLD if light else GOLD.darkened(0.35)))
+	t.set_stylebox("pressed", "Button", box(GLASS_HI.darkened(0.06 if light else 0.15), 14, 14, GOLD))
 	t.set_stylebox("disabled", "Button", box(ink(0.04), 14, 14))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_color("font_color", "Button", TEXT)
@@ -175,7 +188,7 @@ static func make_theme() -> Theme:
 	t.set_color("caret_color", "LineEdit", GOLD)
 	t.set_stylebox("panel", "PanelContainer", box(GLASS, 18, 14, LINE))
 	t.set_stylebox("background", "ProgressBar", box(ink(0.07), 6, 0))
-	t.set_stylebox("fill", "ProgressBar", box(GOLD, 6, 0))
+	t.set_stylebox("fill", "ProgressBar", box(FILL, 6, 0))
 	t.set_stylebox("panel", "TabContainer", box(GLASS, 16, 10, LINE))
 	t.set_stylebox("tab_selected", "TabContainer", box(GLASS, 12, 14))
 	t.set_stylebox("tab_unselected", "TabContainer", box(Color(0, 0, 0, 0), 12, 14))
@@ -186,6 +199,16 @@ static func make_theme() -> Theme:
 	t.set_color("font_hovered_color", "TabContainer", TEXT)
 	t.set_font("font", "TabContainer", bold_font())
 	t.set_font_size("font_size", "TabContainer", 15)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		t.set_stylebox(st, "CheckBox", box(Color(0, 0, 0, 0), 8, 2))
+	for on in [true, false]:
+		var ic := _check_icon(on)
+		t.set_icon("checked" if on else "unchecked", "CheckBox", ic)
+		t.set_icon("checked_disabled" if on else "unchecked_disabled", "CheckBox", ic)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(c, "CheckBox", TEXT)
+	t.set_font("font", "CheckBox", bold_font())
+	t.set_constant("h_separation", "CheckBox", 10)
 	t.set_constant("separation", "VBoxContainer", 10)
 	t.set_constant("separation", "HBoxContainer", 10)
 	for sb in ["VScrollBar", "HScrollBar"]:
@@ -194,6 +217,15 @@ static func make_theme() -> Theme:
 		t.set_stylebox("grabber_highlight", sb, box(ink(0.25), 4, 0))
 		t.set_stylebox("grabber_pressed", sb, box(GOLD, 4, 0))
 	return t
+
+
+static func _check_icon(on: bool) -> Texture2D:
+	var tick := "<path d='M8 15l5 5 9-11' fill='none' stroke='#1a1405' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/>"
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28'><rect x='2' y='2' width='24' height='24' rx='6' fill='#%s' stroke='#%s' stroke-width='2'/>%s</svg>" % [
+		FILL.to_html(false) if on else FIELD.to_html(false), (FILL if on else DIM).to_html(false), tick if on else ""]
+	var img := Image.new()
+	img.load_svg_from_string(svg)
+	return ImageTexture.create_from_image(img)
 
 
 # ------------------------------------------------------------------ text
@@ -250,8 +282,8 @@ static func button(text: String, cb: Callable, kind := "normal", size := 17) -> 
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	match kind:
 		"primary":
-			b.add_theme_stylebox_override("normal", glow(box(GOLD, 14, 16), Color(GOLD, 0.28), 12))
-			b.add_theme_stylebox_override("hover", glow(box(GOLD.lightened(0.12), 14, 16), Color(GOLD, 0.45), 16))
+			b.add_theme_stylebox_override("normal", glow(box(FILL, 14, 16), Color(GOLD, 0.28), 12))
+			b.add_theme_stylebox_override("hover", glow(box(FILL.lightened(0.12), 14, 16), Color(GOLD, 0.45), 16))
 			b.add_theme_stylebox_override("pressed", glow(box(GOLD_DEEP, 14, 16), Color(GOLD, 0.2), 6))
 			b.add_theme_stylebox_override("disabled", box(ink(0.08), 14, 16))
 			for c in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -262,15 +294,15 @@ static func button(text: String, cb: Callable, kind := "normal", size := 17) -> 
 		"danger":
 			b.add_theme_stylebox_override("normal", box(Color(RED, 0.18), 14, 14, Color(RED, 0.6)))
 			b.add_theme_stylebox_override("hover", box(Color(RED, 0.3), 14, 14, RED))
-			b.add_theme_color_override("font_color", RED.lightened(0.3))
+			b.add_theme_color_override("font_color", soft(RED))
 		"ghost":
-			b.add_theme_stylebox_override("normal", box(Color(0, 0, 0, 0), 12, 12, LINE))
+			b.add_theme_stylebox_override("normal", box(Color(1, 1, 1, 0.7) if light else Color(0, 0, 0, 0), 12, 12, LINE))
 			b.add_theme_stylebox_override("hover", box(ink(0.05), 12, 12, ink(0.2)))
 			b.add_theme_color_override("font_color", MUTED)
 		"icon":
 			b.custom_minimum_size = Vector2(46, 46)
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			b.add_theme_stylebox_override("normal", box(ink(0.05), 23, 8, LINE))
+			b.add_theme_stylebox_override("normal", box(GLASS if light else ink(0.05), 23, 8, LINE))
 			b.add_theme_stylebox_override("hover", box(ink(0.1), 23, 8, ink(0.2)))
 			b.add_theme_stylebox_override("pressed", box(ink(0.15), 23, 8, GOLD))
 	b.pressed.connect(func(): _click())
@@ -342,10 +374,10 @@ static func segmented(labels: Array, values: Array, current, cb: Callable, enabl
 		b.custom_minimum_size.y = 42
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 14)
-		b.add_theme_stylebox_override("normal", box(ink(0.04), 11, 10, LINE))
+		b.add_theme_stylebox_override("normal", box(Color("ffffff") if light else ink(0.04), 11, 10, LINE))
 		b.add_theme_stylebox_override("hover", box(ink(0.08), 11, 10, ink(0.2)))
-		b.add_theme_stylebox_override("pressed", box(Color(GOLD, 0.16), 11, 10, GOLD))
-		b.add_theme_stylebox_override("hover_pressed", box(Color(GOLD, 0.22), 11, 10, GOLD))
+		b.add_theme_stylebox_override("pressed", box(Color("fff0c9") if light else Color(GOLD, 0.16), 11, 10, FILL if light else GOLD))
+		b.add_theme_stylebox_override("hover_pressed", box(Color("ffe9b0") if light else Color(GOLD, 0.22), 11, 10, FILL if light else GOLD))
 		b.add_theme_stylebox_override("disabled", box(ink(0.02), 11, 10))
 		b.add_theme_color_override("font_pressed_color", GOLD)
 		b.add_theme_color_override("font_hover_pressed_color", GOLD)
@@ -513,7 +545,7 @@ static func rating_bar(name: String, value: int, color: Color) -> Control:
 	pb.custom_minimum_size = Vector2(0, 8)
 	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pb.add_theme_stylebox_override("fill", glow(box(color, 4, 0), Color(color, 0.35), 4))
+	pb.add_theme_stylebox_override("fill", glow(box(color, 4, 0), Color(color, 0.0 if light else 0.35), 4))
 	pb.add_theme_stylebox_override("background", box(ink(0.07), 4, 0))
 	h.add_child(pb)
 	var v := display(str(value), 22, TEXT)

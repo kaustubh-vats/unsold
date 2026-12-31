@@ -114,7 +114,19 @@ func _render() -> void:
 	if mode == "mini":
 		sv.add_child(_mini_settings(s, st, host))
 	else:
-		sv.add_child(UI.wrap(UI.label("All %d players, 18–25 per squad, ₹120 Cr purse, up to 8 overseas." % DB.all_ids().size(), 12, UI.DIM)))
+		sv.add_child(UI.wrap(UI.label("All %d players, 18–25 per squad, ₹120 Cr purse, up to 8 overseas." % Auction.base_ids(s.state).size(), 12, UI.DIM)))
+	var lg := CheckBox.new()
+	lg.text = "Include legends"
+	lg.button_pressed = st.get("legends", false)
+	lg.disabled = not host
+	lg.focus_mode = Control.FOCUS_NONE
+	lg.add_theme_font_size_override("font_size", 15)
+	lg.toggled.connect(func(on):
+		UI._click()
+		s.set_setting("legends", on))
+	sv.add_child(lg)
+	sv.add_child(UI.wrap(UI.label("Adds %d all-time greats, sold in a set of their own after the marquee players." % DB.legend_ids().size()
+		if mode == "full" else "About 1 in 7 players in the draw will be an all-time great.", 12, UI.DIM)))
 	var diff: String = st.get("difficulty", "medium")
 	sv.add_child(_setting("AI difficulty", UI.segmented(["Easy", "Medium", "Hard"], ["easy", "medium", "hard"],
 		diff, func(v): s.set_setting("difficulty", v), host)))

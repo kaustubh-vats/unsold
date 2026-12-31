@@ -23,7 +23,7 @@ static func purse_bar(value: int, full := Rules.PURSE) -> ProgressBar:
 	pb.value = value
 	pb.show_percentage = false
 	pb.custom_minimum_size = Vector2(0, 6)
-	pb.add_theme_stylebox_override("fill", UI.box(UI.GOLD, 3, 0))
+	pb.add_theme_stylebox_override("fill", UI.box(UI.FILL, 3, 0))
 	pb.add_theme_stylebox_override("background", UI.box(UI.ink(0.08), 3, 0))
 	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return pb
@@ -582,7 +582,7 @@ static func wish_status(pid: String) -> Dictionary:
 		var tid: String = sold[pid]
 		return {"kind": "sold", "team": tid, "price": int(state["teams"][tid]["squad"][pid])}
 	if s.status() != "auction":
-		return {"kind": "unsold" if s.status() in ["review", "results"] else ""}
+		return {"kind": "unsold" if s.status() in ["trade", "review", "results"] else ""}
 	var a: Dictionary = state.get("auction", {})
 	var lots: Array = a.get("lots", [])
 	var idx := int(a.get("idx", 0))
@@ -670,7 +670,7 @@ static func wishlist_page(body: VBoxContainer, sheet: Sheet) -> void:
 		UI.clear(list)
 		var q := search.text.strip_edges().to_lower()
 		var stars: bool = filt["role"] == "STAR"
-		var ids: Array = Game.wishlist.keys() if stars else DB.all_ids()
+		var ids: Array = Game.wishlist.keys() if stars else (Auction.base_ids(Game.store.state) if Game.store != null else DB.all_ids())
 		ids.sort_custom(func(x, y): return DB.player(x)["ovr"] > DB.player(y)["ovr"])
 		var shown := 0
 		for pid in ids:

@@ -62,10 +62,18 @@ static func overseas_count(team: Dictionary) -> int:
 	return n
 
 
-## The most a team may bid while still keeping enough money to reach its minimum squad.
-static func max_affordable(team: Dictionary) -> int:
+## Domestic players still missing for a full XI: only 4 overseas can play, so
+## every squad needs at least 7 domestic players.
+static func domestic_short(team: Dictionary) -> int:
+	return maxi(0, 11 - MAX_OVERSEAS_XI - (squad_count(team) - overseas_count(team)))
+
+
+## The most a team may bid while still keeping enough money to reach its minimum
+## squad and a full XI. Pass overseas = true when bidding for an overseas player.
+static func max_affordable(team: Dictionary, overseas := false) -> int:
 	var count := squad_count(team)
-	var slots_after := maxi(0, min_squad(team) - count - 1)
+	var dom_after := domestic_short(team) - (0 if overseas else 1)
+	var slots_after := maxi(maxi(0, min_squad(team) - count - 1), dom_after)
 	return int(team.get("purse", 0)) - slots_after * MIN_PRICE
 
 
@@ -75,9 +83,11 @@ static func bid_error(team: Dictionary, player: Dictionary, amount: int) -> Stri
 		return "Squad full (%d)" % max_squad(team)
 	if player.get("overseas", false) and overseas_count(team) >= max_overseas(team):
 		return "Overseas limit reached (%d)" % max_overseas(team)
+	if player.get("overseas", false) and max_squad(team) - squad_count(team) <= domestic_short(team):
+		return "Last places are for domestic players"
 	if amount > int(team.get("purse", 0)):
 		return "Not enough purse"
-	if amount > max_affordable(team):
+	if amount > max_affordable(team, player.get("overseas", false)):
 		return "Must keep money to complete squad"
 	return ""
 

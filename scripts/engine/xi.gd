@@ -17,11 +17,16 @@ static func bowling_options(xi: Array) -> int:
 	return n
 
 
-## Overseas players allowed in the XI. Normally 4, but if the squad doesn't have
-## enough domestic players to field 11, the shortfall may be filled from overseas.
-static func allowed_overseas(squad: Array) -> int:
-	var domestic := squad.filter(func(id): return not DB.player(id)["overseas"]).size()
-	return maxi(Rules.MAX_OVERSEAS_XI, mini(11, squad.size()) - domestic)
+## How many players this squad can put on the field. Never more than 4 overseas:
+## a squad short of domestic players has to play with fewer than 11.
+static func xi_size(squad: Array) -> int:
+	var os := squad.filter(func(id): return DB.player(id)["overseas"]).size()
+	return mini(11, squad.size() - os + mini(os, Rules.MAX_OVERSEAS_XI))
+
+
+## Bowling options this squad can actually field (up to 5).
+static func need_bowlers(squad: Array) -> int:
+	return mini(5, bowling_options(best_xi(squad)))
 
 
 ## Returns a list of problems with a proposed XI (empty = valid).
@@ -29,10 +34,10 @@ static func allowed_overseas(squad: Array) -> int:
 ## few bowlers can still field a (weaker) legal XI instead of getting stuck.
 static func problems(xi: Array, squad: Array) -> Array:
 	var out := []
-	var need := mini(11, squad.size())
+	var need := xi_size(squad)
 	var squad_wk := squad.any(func(id): return DB.player(id)["role"] == "WK")
-	var max_os := allowed_overseas(squad)
-	var need_bowl := mini(5, bowling_options(squad))
+	var max_os := Rules.MAX_OVERSEAS_XI
+	var need_bowl := need_bowlers(squad)
 	if xi.size() != need:
 		out.append("Pick %d players (have %d)" % [need, xi.size()])
 	var os := 0
@@ -59,7 +64,7 @@ static func best_xi(squad: Array) -> Array:
 	pool.sort_custom(func(a, b): return DB.player(a)["ovr"] > DB.player(b)["ovr"])
 	var xi := []
 	var os := [0]
-	var max_os := allowed_overseas(squad)
+	var max_os := Rules.MAX_OVERSEAS_XI
 	var take := func(id) -> bool:
 		var p := DB.player(id)
 		if xi.has(id) or xi.size() >= 11:
@@ -109,7 +114,7 @@ static func _repair_bowling(xi: Array, squad: Array) -> void:
 					return false
 				if p["role"] == "WK" and wk_count <= 1:
 					return false
-				if cp["overseas"] and os >= allowed_overseas(squad) and not p["overseas"]:
+				if cp["overseas"] and os >= Rules.MAX_OVERSEAS_XI and not p["overseas"]:
 					return false
 				return true)
 			if out_opts.is_empty():

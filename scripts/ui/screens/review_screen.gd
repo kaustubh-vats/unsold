@@ -87,16 +87,18 @@ func _render() -> void:
 	for pid in ids:
 		list.add_child(_row(pid, int(squad[pid])))
 	var os := xi.filter(func(id): return DB.player(id)["overseas"]).size()
-	var need := mini(11, squad.size())
+	var need := XI.xi_size(ids)
 	UI.clear(counters)
 	counters.add_child(_counter("XI %d/%d" % [xi.size(), need], xi.size() == need))
-	var max_os := XI.allowed_overseas(squad.keys())
+	var max_os := Rules.MAX_OVERSEAS_XI
 	counters.add_child(_counter("OVERSEAS %d/%d" % [os, max_os], os <= max_os))
-	counters.add_child(_counter("BOWLERS %d" % XI.bowling_options(xi), XI.bowling_options(xi) >= mini(5, XI.bowling_options(squad.keys()))))
+	counters.add_child(_counter("BOWLERS %d" % XI.bowling_options(xi), XI.bowling_options(xi) >= XI.need_bowlers(ids)))
 	var has_wk := xi.any(func(id): return DB.player(id)["role"] == "WK")
 	counters.add_child(_counter("KEEPER", has_wk))
 	var probs := XI.problems(xi, squad.keys())
 	problems_label.text = "  •  ".join(probs)
+	if probs.is_empty() and need < 11:
+		problems_label.text = "Only %d can play: an XI can have at most %d overseas players." % [need, max_os]
 	confirm_btn.disabled = not probs.is_empty()
 
 

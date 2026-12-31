@@ -39,3 +39,6 @@ config.local.gd.uid
 
 # Firebase CLI logs
 *-debug.log
+
+# Local Netlify folder
+.netlify

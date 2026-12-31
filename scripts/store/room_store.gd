@@ -38,6 +38,17 @@ func is_online() -> bool:
 	return false
 
 
+## True while the live link to the room is down: the host stops running the
+## auction until it has the real state back. Always false offline.
+func stalled() -> bool:
+	return false
+
+
+## What to tell the player when the room isn't moving ("" = all fine).
+func link_message() -> String:
+	return ""
+
+
 func leave() -> void:
 	queue_free()
 
@@ -174,6 +185,25 @@ func set_xi(tid: String, xi: Array) -> void:
 	await write({"teams/%s/xi" % tid: xi})
 
 
+## Offer a trade: {to, give:[pid], get:[pid], cash}. The host picks it up from
+## our player node, checks it and lists it under trades/ (see trade.gd).
+## Returns the trade's id.
+func offer_trade(offer: Dictionary) -> String:
+	var o := offer.duplicate(true)
+	o["id"] = "%s%d" % [my_team(), now_ms()]
+	await write({"players/%s/offer" % my_uid: o})
+	return o["id"]
+
+
+## answer: "accept" or "reject" an offer to us, or "cancel" our own.
+func reply_trade(id: String, answer: String) -> void:
+	await write({"players/%s/reply/%s" % [my_uid, id]: answer})
+
+
+func set_trade_done(done: bool) -> void:
+	await write({"players/%s/traded" % my_uid: done})
+
+
 func set_ready(ready: bool) -> void:
 	await write({"players/%s/ready" % my_uid: ready})
 
@@ -182,7 +212,10 @@ func reset_to_lobby() -> void:
 	if not is_host():
 		return
 	var up := {"meta/status": "lobby", "auction": null, "teams": null, "log": null, "meta/pool": null,
+		"trades": null, "meta/trade_ends": null,
 		"meta/seed": randi() % 1000000}
 	for uid in state.get("players", {}):
 		up["players/%s/ready" % uid] = false
+		for k in ["offer", "reply", "traded"]:
+			up["players/%s/%s" % [uid, k]] = null
 	await write(up)

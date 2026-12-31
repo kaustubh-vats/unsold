@@ -3,17 +3,18 @@ extends RefCounted
 ## Pure auction logic over the shared room state dictionary.
 ##
 ## Room state shape (identical locally and in Firebase):
-##   meta:    {host, status, settings:{timer, win_mode, ai_fill, difficulty, mode, mini_n},
+##   meta:    {host, status, settings:{timer, win_mode, ai_fill, difficulty, mode, mini_n, legends},
 ##            seed, created, pool:[pid] (mini auction only)}
 ##   players: {uid: {name, team, joined, seen}}
 ##   teams:   {tid: {purse, squad:{pid: price}, ai: bool, xi: [pid], lim (mini only)}}
 ##   auction: {lots:[pid], idx, round, pid, bid, bidder, ends, phase, passes:{tid:true}}
 ##   log:     {key: {pid, team, price, kind, n}}
+##   trades:  see trade.gd (the trade window after the auction)
 ## Functions here return *update dictionaries* of the form {"a/b/c": value}
 ## which stores apply as a multi-path update.
 
 const SETTLE_PAUSE_MS := 1800
-const SET_ORDER := ["MARQUEE", "BAT", "WK", "AR", "PACE", "SPIN", "U-BAT", "U-AR", "U-BOWL"]
+const SET_ORDER := ["MARQUEE", "LEGEND", "BAT", "WK", "AR", "PACE", "SPIN", "U-BAT", "U-AR", "U-BOWL"]
 
 ## Mini auction ("quick play"): the host picks how many players go under the
 ## hammer; the algorithm draws them at random and sizes everything else.
@@ -21,6 +22,7 @@ const MINI_MIN := 50
 const MINI_MAX := 150
 const MINI_STEP := 10
 const MINI_DEFAULT := 80
+const MINI_LEGENDS := 0.15     # share of a mini pool that is legends, if they're on
 
 
 static func is_mini(state: Dictionary) -> bool:
@@ -62,9 +64,15 @@ static func plan_for(state: Dictionary) -> Dictionary:
 ## Random but balanced draw of n players: each role keeps its share of the full
 ## pool (with enough keepers to go round), and within a role one player is drawn
 ## from each band of ratings, so there are stars, solid pros and fringe picks.
-static func mini_pool(seed: int, n: int, teams: int) -> Array:
+static func mini_pool(seed: int, n: int, teams: int, legends := false) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%d|pool" % seed)
+	var out := []
+	if legends:
+		var lg := DB.legend_ids()
+		_shuffle(lg, rng)
+		out = lg.slice(0, roundi(n * MINI_LEGENDS))
+		n -= out.size()
 	var all := DB.all_ids()
 	var by := {"BAT": [], "WK": [], "AR": [], "PACE": [], "SPIN": []}
 	for id in all:
@@ -93,7 +101,6 @@ static func mini_pool(seed: int, n: int, teams: int) -> Array:
 			quota[r2] -= 1
 			sum -= 1
 		i += 1
-	var out := []
 	for r in by:
 		var arr: Array = by[r].duplicate()
 		arr.sort_custom(func(x, y): return DB.player(x)["ovr"] > DB.player(y)["ovr"])
@@ -110,7 +117,16 @@ static func pool_ids(state: Dictionary) -> Array:
 	var pool = state.get("meta", {}).get("pool", null)
 	if typeof(pool) == TYPE_ARRAY and not pool.is_empty():
 		return pool
-	return DB.all_ids()
+	return base_ids(state)
+
+
+static func has_legends(state: Dictionary) -> bool:
+	return state.get("meta", {}).get("settings", {}).get("legends", false)
+
+
+## Everyone who could be drawn: the player list, plus the legends if switched on.
+static func base_ids(state: Dictionary) -> Array:
+	return DB.all_ids() + (DB.legend_ids() if has_legends(state) else [])
 
 
 ## How many lots open the auction as the marquee set: 12 in a full auction,
@@ -120,6 +136,8 @@ static func marquee_n(total: int) -> int:
 
 
 static func set_of(p: Dictionary) -> String:
+	if p.get("legend", false):
+		return "LEGEND"
 	if not p["capped"]:
 		match p["role"]:
 			"BAT", "WK": return "U-BAT"
@@ -131,6 +149,7 @@ static func set_of(p: Dictionary) -> String:
 static func set_label(s: String) -> String:
 	match s:
 		"MARQUEE": return "Marquee Set"
+		"LEGEND": return "Legends"
 		"BAT": return "Capped Batters"
 		"WK": return "Capped Wicket-keepers"
 		"AR": return "Capped All-rounders"
@@ -153,7 +172,8 @@ static func build_lots(seed: int, pool := []) -> Array:
 	# The marquee set is 12 of the top ~22 players (fewer in a mini auction),
 	# different every auction.
 	var mq := marquee_n(ids.size())
-	var cands := ids.slice(0, roundi(mq * 1.8))
+	# Legends have a set of their own.
+	var cands := ids.filter(func(id): return not DB.player(id)["legend"]).slice(0, roundi(mq * 1.8))
 	var keyed_m := []
 	for id in cands:
 		keyed_m.append([DB.player(id)["ovr"] + rng.randf_range(-7.0, 7.0), id])
@@ -295,7 +315,7 @@ static func start_updates(state: Dictionary, now: int) -> Dictionary:
 			picked.append(others.pop_back())
 		for tid in picked:
 			up["teams/" + tid] = {"purse": plan["purse"], "ai": not humans.has(tid), "squad": {}, "lim": lim}
-		pool = mini_pool(seed, int(plan["n"]), picked.size())
+		pool = mini_pool(seed, int(plan["n"]), picked.size(), has_legends(state))
 		up["meta/pool"] = pool
 	else:
 		up["meta/pool"] = null
@@ -304,7 +324,7 @@ static func start_updates(state: Dictionary, now: int) -> Dictionary:
 			if not active:
 				continue
 			up["teams/" + tid] = {"purse": Rules.PURSE, "ai": not humans.has(tid), "squad": {}}
-	var lots := build_lots(seed, pool)
+	var lots := build_lots(seed, pool if not pool.is_empty() else base_ids(state))
 	up["auction"] = {
 		"lots": lots, "idx": 0, "round": 1, "pid": lots[0], "bid": 0, "bidder": "",
 		"ends": now + timer_ms(state), "phase": "bidding", "passes": {}, "n": 0,
@@ -456,14 +476,14 @@ static func advance_updates(state: Dictionary, now: int) -> Dictionary:
 	var sold := sold_ids(state)
 	# Skip players nobody can still buy (e.g. all squads full).
 	if not any_team_needs(state):
-		return finish_updates(state)
+		return finish_updates(state, now)
 	if idx < lots.size():
 		return open_lot(state, lots, idx, rnd, now)
 	if rnd == 1:
 		var accel := accelerated_pool(state, sold)
 		if accel.size() > 0:
 			return open_lot(state, accel, 0, 2, now)
-	return finish_updates(state)
+	return finish_updates(state, now)
 
 
 static func open_lot(state: Dictionary, lots: Array, idx: int, rnd: int, now: int) -> Dictionary:
@@ -493,8 +513,10 @@ static func accelerated_pool(state: Dictionary, sold: Dictionary) -> Array:
 	return pool.slice(0, mini(pool.size(), clampi(need + 10, 10, 40)))
 
 
-## End of auction: fill short squads at base price from the leftover pool.
-static func finish_updates(state: Dictionary) -> Dictionary:
+## End of auction: fill short squads at base price from the leftover pool, then
+## open the trade window. Only 4 overseas players can take the field, so a squad
+## that couldn't field 11 also gets domestic players while it has room and money.
+static func finish_updates(state: Dictionary, now := 0) -> Dictionary:
 	var up := {}
 	var teams: Dictionary = state["teams"].duplicate(true)
 	var sold := sold_ids(state)
@@ -503,6 +525,10 @@ static func finish_updates(state: Dictionary) -> Dictionary:
 		if not sold.has(id):
 			pool.append(id)
 	pool.sort_custom(func(x, y): return DB.player(x)["ovr"] > DB.player(y)["ovr"])
+	# A mini draw can run out of domestic players. Then the cheapest ones who
+	# weren't in the draw fill the gap, so everyone can still field 11.
+	var reserve := DB.all_ids().filter(func(id): return not sold.has(id) and not pool.has(id) and not DB.player(id)["overseas"])
+	reserve.sort_custom(func(x, y): return DB.player(x)["ovr"] < DB.player(y)["ovr"])
 	var tids: Array = teams.keys()
 	tids.sort()
 	var changed := true
@@ -510,20 +536,17 @@ static func finish_updates(state: Dictionary) -> Dictionary:
 		changed = false
 		for tid in tids:
 			var t: Dictionary = teams[tid]
-			if Rules.squad_count(t) >= Rules.min_squad(t):
+			var count := Rules.squad_count(t)
+			var short := Rules.min_squad(t) - count
+			var dom_short := Rules.domestic_short(t)
+			if short <= 0 and (dom_short <= 0 or count >= Rules.max_squad(t)):
 				continue
-			var role := AI.most_needed_role(t)
-			var pick := ""
-			for id in pool:
-				var p := DB.player(id)
-				if int(p["base"]) > int(t["purse"]):
-					continue
-				if p["overseas"] and Rules.overseas_count(t) >= Rules.max_overseas(t):
-					continue
-				if pick == "" or p["role"] == role:
-					pick = id
-					if p["role"] == role:
-						break
+			var dom_only := dom_short > 0 and dom_short >= short
+			var pick := _filler(t, pool, dom_only)
+			if pick == "" and dom_only:
+				pick = _filler(t, reserve, true)
+			if pick == "" and short > 0:
+				pick = _filler(t, pool, false)
 			if pick == "":
 				continue
 			var price := int(DB.player(pick)["base"])
@@ -532,14 +555,40 @@ static func finish_updates(state: Dictionary) -> Dictionary:
 			t["squad"][pick] = price
 			t["purse"] = int(t["purse"]) - price
 			pool.erase(pick)
+			reserve.erase(pick)
 			up["teams/%s/squad/%s" % [tid, pick]] = price
 			up["teams/%s/purse" % tid] = t["purse"]
 			changed = true
 	for tid in tids:
 		up["teams/%s/xi" % tid] = XI.best_xi(teams[tid].get("squad", {}).keys())
 	up["auction/phase"] = "done"
-	up["meta/status"] = "review"
+	up["trades"] = null
+	up["meta/trade_ends"] = now + Trade.WINDOW_MS if state.get("meta", {}).get("online", false) else null
+	up["meta/status"] = "trade"
 	return up
+
+
+## The best leftover player a team can still sign, in its neediest role if possible.
+static func _filler(t: Dictionary, pool: Array, domestic_only: bool) -> String:
+	var role := AI.most_needed_role(t)
+	# Leave something for the places still to fill; if nobody is that cheap, the
+	# cheapest man available will do.
+	var budget := Rules.max_affordable(t)
+	var pick := ""
+	var cheapest := ""
+	for id in pool:
+		var p := DB.player(id)
+		if p["overseas"] and (domestic_only or Rules.overseas_count(t) >= Rules.max_overseas(t)):
+			continue
+		if int(p["base"]) <= int(t["purse"]) and (cheapest == "" or int(p["base"]) < int(DB.player(cheapest)["base"])):
+			cheapest = id
+		if int(p["base"]) > budget:
+			continue
+		if p["role"] == role:
+			return id
+		if pick == "":
+			pick = id
+	return pick if pick != "" else cheapest
 
 
 ## Apply a multi-path update dictionary to a state dictionary in place.

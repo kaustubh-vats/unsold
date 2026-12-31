@@ -277,7 +277,7 @@ static func valuation(team: Dictionary, tid: String, p: Dictionary, seed: int, l
 	# Sometimes a team simply isn't interested.
 	if rng.randf() < float(lv["skip"]) * float(plan["picky"]):
 		v = 0.0
-	return mini(int(v), Rules.max_affordable(team))
+	return mini(int(v), Rules.max_affordable(team, p["overseas"]))
 
 
 ## Pick which AI team (if any) bids next on the current lot.

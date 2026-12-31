@@ -32,9 +32,12 @@ A realistic franchise-cricket auction game built in **Godot 4.7**. It runs on th
 - 214 fictional players. Each default name is a sound-alike: it keeps a similar first initial and a different surname, so fans can tell who's who without real names being used.
 - **Roster editor** (home screen → *Roster editor*): rename any player or team, including team codes, on your own device.
   - Renames are saved locally in `user://roster.json`.
+  - **Upload player file (JSON)** loads names for players, legends and teams in one go. Files are read on the device and never sent anywhere; online rooms only sync IDs.
   - **Export** copies your renames as a roster file. On the web it also downloads the file.
   - **Import** applies a pasted roster file, so fans can share name packs.
   - Names are for display only. Online rooms sync player and team IDs, so each device shows its own roster.
+- **Legends**: tick *Include legends* in the lobby to add the players in `data/legends.json`.
+- **Trade window**: after the auction, franchises (bots included) can swap up to 3 players each way, with or without money. Offers the payer can't afford are rejected automatically.
 - 10 fictional city franchises, e.g. *Mumbai Monsoon*, *Chennai Surge*, *Ahmedabad Kites*. They have their own names, colours and original crests; nothing is derived from any real league's branding.
 
 ## Project layout

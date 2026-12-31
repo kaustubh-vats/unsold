@@ -4,6 +4,7 @@ extends RefCounted
 
 static var _players: Dictionary = {}   # id -> player dict
 static var _order: Array = []          # ids in file order
+static var _legends: Array = []        # legend ids (optional extra pool)
 static var _teams: Array = []          # team dicts
 static var _team_by_id: Dictionary = {}
 
@@ -11,10 +12,25 @@ static var _team_by_id: Dictionary = {}
 static func ensure_loaded() -> void:
 	if not _players.is_empty():
 		return
-	var pj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/players.json"))
-	var i := 0
+	_order = _load_players("res://data/players.json", "p")
+	_legends = _load_players("res://data/legends.json", "g")
+	_teams = JSON.parse_string(FileAccess.get_file_as_string("res://data/teams.json"))
+	for t in _teams:
+		t["short"] = t["id"]
+		_team_by_id[t["id"]] = t
+	_apply_edition_names()
+	for id in _players:
+		_default_names[id] = _players[id]["name"]
+	for t in _teams:
+		_default_teams[t["id"]] = {"name": t["name"], "short": t["short"]}
+	_load_overrides()
+
+
+static func _load_players(path: String, prefix: String) -> Array:
+	var ids := []
+	var pj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	for row in pj["players"]:
-		var id := "p%03d" % i
+		var id := "%s%03d" % [prefix, ids.size()]
 		var p := {
 			"id": id,
 			"name": row[0],
@@ -26,21 +42,12 @@ static func ensure_loaded() -> void:
 			"base": int(row[5]),
 			"capped": int(row[6]) == 1,
 			"trait": row[7],
+			"legend": prefix == "g",
 		}
 		p["ovr"] = overall(p)
 		_players[id] = p
-		_order.append(id)
-		i += 1
-	_teams = JSON.parse_string(FileAccess.get_file_as_string("res://data/teams.json"))
-	for t in _teams:
-		t["short"] = t["id"]
-		_team_by_id[t["id"]] = t
-	_apply_edition_names()
-	for id in _players:
-		_default_names[id] = _players[id]["name"]
-	for t in _teams:
-		_default_teams[t["id"]] = {"name": t["name"], "short": t["short"]}
-	_load_overrides()
+		ids.append(id)
+	return ids
 
 
 # ------------------------------------------------------------------ roster editor
@@ -219,6 +226,12 @@ static func player(id: String) -> Dictionary:
 static func all_ids() -> Array:
 	ensure_loaded()
 	return _order.duplicate()
+
+
+## Retired greats. Only in the auction when the lobby's "Legends" box is ticked.
+static func legend_ids() -> Array:
+	ensure_loaded()
+	return _legends.duplicate()
 
 
 static func teams() -> Array:

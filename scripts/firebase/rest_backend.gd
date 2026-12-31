@@ -4,6 +4,7 @@ extends Node
 
 const Config := preload("res://scripts/firebase/config.gd")
 const SseStream := preload("res://scripts/firebase/sse_stream.gd")
+const DATA_TIMEOUT := 8.0      # the host waits on these, so give up quickly and retry
 const AUTH_FILE := "user://firebase_auth.cfg"
 
 var id_token := ""
@@ -16,9 +17,9 @@ var _next_handle := 1
 
 # ---------------------------------------------------------------- HTTP helper
 
-func _http(method: int, url: String, body := "", headers := PackedStringArray()) -> Dictionary:
+func _http(method: int, url: String, body := "", headers := PackedStringArray(), timeout := DATA_TIMEOUT) -> Dictionary:
 	var req := HTTPRequest.new()
-	req.timeout = 30.0
+	req.timeout = timeout
 	add_child(req)
 	var err := req.request(url, headers, method, body)
 	if err != OK:
@@ -56,7 +57,7 @@ func _auth_file() -> String:
 
 func _idt(endpoint: String, body: Dictionary) -> Dictionary:
 	var r := await _http(HTTPClient.METHOD_POST, IDT + endpoint + "?key=" + Config.api_key(),
-		JSON.stringify(body), PackedStringArray(["Content-Type: application/json"]))
+		JSON.stringify(body), PackedStringArray(["Content-Type: application/json"]), 30.0)
 	if r["code"] == 0:
 		return {"ok": false, "error": "NETWORK"}
 	var d = JSON.parse_string(r["body"])
@@ -201,16 +202,17 @@ func _url(path: String, extra := "") -> String:
 
 # ---------------------------------------------------------------- Data
 
-func server_offset() -> int:
+## Server clock minus this device's clock in ms, or null if it couldn't be read.
+func server_offset():
 	await _ensure_token()
 	var t0 := Time.get_unix_time_from_system() * 1000.0
 	var r := await _http(HTTPClient.METHOD_PUT, _url("time_probe/" + uid), '{".sv":"timestamp"}')
 	var t1 := Time.get_unix_time_from_system() * 1000.0
 	if r["code"] != 200:
-		return 0
+		return null
 	var server = JSON.parse_string(r["body"])
 	if typeof(server) != TYPE_FLOAT and typeof(server) != TYPE_INT:
-		return 0
+		return null
 	return int(float(server) - (t0 + t1) / 2.0)
 
 
@@ -273,6 +275,13 @@ func listen(path: String, cb: Callable) -> int:
 	s.start()
 	_listeners[h] = s
 	return h
+
+
+## Drop and reopen a live stream that has gone quiet.
+func relisten(handle: int) -> void:
+	if _listeners.has(handle):
+		_listeners[handle].stop()
+		_listeners[handle].start()
 
 
 func unlisten(handle: int) -> void:

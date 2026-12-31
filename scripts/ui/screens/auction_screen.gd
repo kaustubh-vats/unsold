@@ -327,7 +327,7 @@ func _purse_bar() -> ProgressBar:
 	pb.max_value = Rules.PURSE
 	pb.show_percentage = false
 	pb.custom_minimum_size = Vector2(0, 6)
-	pb.add_theme_stylebox_override("fill", UI.box(UI.GOLD, 3, 0))
+	pb.add_theme_stylebox_override("fill", UI.box(UI.FILL, 3, 0))
 	pb.add_theme_stylebox_override("background", UI.box(UI.ink(0.08), 3, 0))
 	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return pb

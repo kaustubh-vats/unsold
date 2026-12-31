@@ -1,0 +1,32 @@
+# Netlify hosting for the public web build (sound-alike names only).
+# The build runs locally with Godot (export preset "Web"), then:
+#   netlify deploy --prod
+# Never point this at export/friends/: that edition has real names.
+
+[build]
+  publish = "export/web"
+
+# Game files are large and only change when index.html changes, but they keep
+# the same names, so let browsers revalidate rather than cache blindly.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/*.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/*.pck"
+  [headers.values]
+    Content-Type = "application/octet-stream"
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/index.service.worker.js"
+  [headers.values]
+    Cache-Control = "no-cache"
